@@ -153,6 +153,44 @@ class AdapterTests(Fixture):
 
 
 class WorkflowTests(Fixture):
+    def test_download_limit_counts_saved_pdfs_and_bounds_failed_candidates(self):
+        store = self.store()
+        broken = "https://example.org/unavailable.pdf"
+        working = "https://example.org/open.pdf"
+        for identifier, url in (("10.1234/unavailable", broken), ("10.1234/open", working)):
+            candidate = paper(doi=identifier, title=identifier, provider_id=identifier)
+            candidate["pdf_urls"] = [url]
+            store.add(candidate, "P01", "openalex", h.now())
+
+        class Client:
+            def __init__(self):
+                self.urls = []
+
+            def remaining(self):
+                return 60
+
+            def pdf(self, url):
+                self.urls.append(url)
+                if url == broken:
+                    raise h.SearchError("PDF connection failed TLS certificate verification")
+                return PDF, url
+
+        tables, manifest, fingerprints = h.load_sources(self.root)
+        client = Client()
+        config = {**self.config, "max_pdfs": 1, "max_pdf_candidates": 1}
+        self.assertEqual(h.download_pdfs(self.root, store, client, config, tables, manifest, fingerprints), (0, 1))
+        self.assertEqual(client.urls, [broken])
+
+        client = Client()
+        config["max_pdf_candidates"] = 2
+        self.assertEqual(h.download_pdfs(self.root, store, client, config, tables, manifest, fingerprints), (1, 2))
+        self.assertEqual(client.urls, [broken, working])
+        self.assertEqual(len(list((self.root / "inbox/automatic").glob("*.pdf"))), 1)
+        self.assertEqual(
+            dict(store.db.execute("SELECT url, status FROM pdfs")),
+            {broken: "error", working: "downloaded"},
+        )
+
     def test_csv_ris_import_and_reconcile_disposition(self):
         path=self.root/"citers.csv";path.write_text('Title,Authors,Year,DOI,ArticleURL\nA citing article,Jane Smith,2026,10.1234/citer,https://example.org/article\n')
         first=h.import_file(self.root,path,"Google Scholar","P01")

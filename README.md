@@ -95,6 +95,27 @@ configure providers in your library's `catalog/search_config.json`. coverage dep
 | opencitations | `OPENCITATIONS_TOKEN` |
 | unpaywall, optional open pdf lookup | `UNPAYWALL_EMAIL`, or `unpaywall_email` in local settings |
 
+openalex and semantic scholar can supply open pdf links. opencitations supplies citation relationships, and optional unpaywall access can look up open pdfs for doi-only results. the collector checks each file before saving it to `inbox/automatic/`. review the paper and its references before adding it as a verified citation.
+
+### try a live search with a public example
+
+track the published [f3dasm paper](https://joss.theoj.org/papers/10.21105/joss.06912) in a separate temporary library. this search sends only the public example to the configured providers and starts with one pdf download allowed.
+
+```sh
+live_dir="$(mktemp -d)/citation-live-demo"
+.venv/bin/python citation_library.py init "$live_dir"
+.venv/bin/python citation_library.py --library "$live_dir" add-work \
+  --title "f3dasm: Framework for Data-Driven Design and Analysis of Structures and Materials" \
+  --year 2024 --authors "M. P. van der Schelling; B. P. Ferreira; M. A. Bessa" \
+  --doi 10.21105/joss.06912
+.venv/bin/python helpers/harvest.py --root "$live_dir" --work-id W0001 --max-pdfs 1
+.venv/bin/python citation_library.py --library "$live_dir" open
+```
+
+look for provider coverage and the download status in the browser's automatic searches view. live results vary with provider access and repository availability. an exit code of 1 means some providers were unavailable or only partly searched. successful results and downloads are still saved. `--max-pdfs` limits new pdfs saved. `--max-pdf-candidates` limits how many candidates can be checked, so one unavailable link does not use up the download allowance.
+
+### import citation exports
+
 for a search with no pdf downloads or an import of a citing export for a particular tracked work, use the collector directly.
 
 ```sh

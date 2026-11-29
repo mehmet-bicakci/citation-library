@@ -31,7 +31,7 @@ LABELS = {"openalex": "OpenAlex", "semantic_scholar": "Semantic Scholar", "openc
 HELD_RECEIPTS = ("downloaded", "duplicate", "duplicate_text")
 DEFAULTS = {"schema_version": 1, "sources": list(LABELS), "max_pages": 20,
             "max_requests": 600, "run_seconds": 900, "request_timeout": 20,
-            "max_pdfs": 25, "max_pdf_mb": 50, "request_interval": 1.1,
+            "max_pdfs": 25, "max_pdf_candidates": 50, "max_pdf_mb": 50, "request_interval": 1.1,
             "include_supplemental": True, "unpaywall_email": ""}
 
 
@@ -220,7 +220,11 @@ class Client:
                 return content, response.geturl()
         except HTTPError as error:
             raise HTTPFailure(error.code) from None
-        except (URLError, TimeoutError, OSError):
+        except URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise SearchError("PDF connection failed TLS certificate verification") from None
+            raise SearchError("PDF could not be downloaded") from None
+        except (TimeoutError, OSError):
             raise SearchError("PDF could not be downloaded") from None
 
 
@@ -490,11 +494,18 @@ def filename(paper):
 
 
 def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
-    count=0;attempts=0;knownhashes={entry["sha256"]:entry["paths"][0] for entry in manifest["files"]}
+    count=0;attempts=0;checked=0
+    knownhashes={entry["sha256"]:entry["paths"][0] for entry in manifest["files"]}
     fullids={entry.get("citer_id") for entry in manifest["files"] if entry["kind"]=="full_text"}
     for path in (root/"inbox").rglob("*.pdf"):
         knownhashes.setdefault(sha256(path.read_bytes()).hexdigest(),path.relative_to(root).as_posix())
-    for row in store.db.execute("SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases) ORDER BY id").fetchall():
+    rows=store.db.execute("SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases)").fetchall()
+    # Try explicit open PDF links before spending the lookup budget on DOI-only rows.
+    queue=sorted(((row,json.loads(row["pdf_urls"])) for row in rows),key=lambda item:(not item[1],item[0]["id"]))
+    email=os.environ.get("UNPAYWALL_EMAIL") or config.get("unpaywall_email","")
+    for row, urls in queue:
+        if count>=config["max_pdfs"] or checked>=config.get("max_pdf_candidates",DEFAULTS["max_pdf_candidates"]) or client.remaining()<=0:
+            break
         paper=dict(row);known=known_citer(paper,tables)
         if known in fullids:continue
         targets={r[0] for r in store.db.execute("SELECT DISTINCT work_id FROM observations WHERE candidate_id=?",(row["id"],))}
@@ -502,10 +513,10 @@ def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
         if targets and targets<=excluded:continue
         good=store.db.execute("SELECT path FROM pdfs WHERE candidate_id=? AND status IN ('downloaded','duplicate','duplicate_text') ORDER BY checked DESC",(row["id"],)).fetchall()
         if any((root/r["path"]).is_file() for r in good):continue
-        if attempts>=config["max_pdfs"] or client.remaining()<=0:break
-        urls=json.loads(row["pdf_urls"])
-        email=os.environ.get("UNPAYWALL_EMAIL") or config.get("unpaywall_email","")
-        if not urls and email and row["doi"]:
+        if not urls and not (email and row["doi"]):
+            continue
+        checked+=1
+        if not urls:
             try:
                 oa=client.json("unpaywall","https://api.unpaywall.org/v2/"+quote(row["doi"],safe=""),{"email":email})
                 locations=[oa.get("best_oa_location"),*oa.get("oa_locations",[])]
@@ -764,7 +775,8 @@ def main(argv=None):
     parser.add_argument("--root",type=Path,default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--sources",help="Comma-separated openalex,semantic_scholar,opencitations")
     parser.add_argument("--work-id",action="append",default=[])
-    parser.add_argument("--max-pdfs",type=int)
+    parser.add_argument("--max-pdfs",type=int,help="Maximum number of new PDFs to save")
+    parser.add_argument("--max-pdf-candidates",type=int,help="Maximum number of papers to check for PDF downloads")
     parser.add_argument("--no-download",action="store_true")
     parser.add_argument("--timeout",type=float,help="Per-request timeout in seconds")
     parser.add_argument("--run-seconds",type=float)
@@ -799,10 +811,11 @@ def main(argv=None):
         if not config["sources"] or set(config["sources"])-set(LABELS):raise SearchError("Unknown or empty provider selection")
         config["work_ids"]=args.work_id
         if args.max_pdfs is not None:config["max_pdfs"]=args.max_pdfs
+        if args.max_pdf_candidates is not None:config["max_pdf_candidates"]=args.max_pdf_candidates
         if args.no_download:config["max_pdfs"]=0
         if args.timeout is not None:config["request_timeout"]=args.timeout
         if args.run_seconds is not None:config["run_seconds"]=args.run_seconds
-        for field in ("max_pages","max_requests","run_seconds","request_timeout","max_pdf_mb"):
+        for field in ("max_pages","max_requests","run_seconds","request_timeout","max_pdf_mb","max_pdf_candidates"):
             if config[field]<=0:raise SearchError(f"{field} must be positive")
         if config["max_pdfs"]<0:raise SearchError("max_pdfs cannot be negative")
         data,status=run(root,config)
