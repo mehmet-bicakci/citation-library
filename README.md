@@ -147,6 +147,8 @@ it checks that the collector downloads each pdf, the review files it under the r
 
 a separate [github actions workflow](.github/workflows/weekly-openalex.yml) runs on mondays at 08:37 berlin time, on manual request, and when its own files change on `main`. it searches openalex for citations to the public f3dasm paper, downloads one available open pdf, and checks its receipt and readability. it uses a fresh temporary library without api keys or private data. a failed run can indicate a provider or repository outage. github can [disable scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days of inactivity in a public repository.
 
+failed runs on `main` open an issue assigned to the repository owner or post a mention on the existing alert issue. the issue names the failing stage and links to the run. it distinguishes openalex search, pdf download or validation, and workflow setup or execution. close the alert issue once it is resolved.
+
 to run the same live check locally after installing the library's dependencies:
 
 ```sh
