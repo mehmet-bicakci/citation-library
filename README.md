@@ -142,3 +142,13 @@ to run the offline search and intake tests:
 github actions runs the offline suite and a full workflow check on ubuntu for pull requests and pushes to `main`. the workflow check uses public bibliographic samples from materials engineering, health sciences, and psycholinguistics. it serves fixed openalex responses and generated pdfs, so the check runs without provider accounts or live searches.
 
 it checks that the collector downloads each pdf, the review files it under the right work and year, and the workbook and chromium point to the exact evidence page. a repeat search must skip the filed pdfs and preserve the existing records. the [workflow file](.github/workflows/linux-workflow.yml) contains the commands for running the same check locally.
+
+## weekly live openalex check
+
+a separate [github actions workflow](.github/workflows/weekly-openalex.yml) runs on mondays at 08:37 berlin time, on manual request, and when its own files change on `main`. it searches openalex for citations to the public f3dasm paper, downloads one available open pdf, and checks its receipt and readability. it uses a fresh temporary library without api keys or private data. a failed run can indicate a provider or repository outage. github can [disable scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days of inactivity in a public repository.
+
+to run the same live check locally after installing the library's dependencies:
+
+```sh
+.venv/bin/python -B tests/live_openalex.py
+```
