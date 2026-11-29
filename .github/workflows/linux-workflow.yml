@@ -28,4 +28,4 @@ jobs:
       - name: install headless chromium
         run: python -m playwright install --with-deps --only-shell chromium
       - name: check search, filing, and evidence links
-        run: python -B -m unittest discover -s tests -p 'test_workflow.py' -v
+        run: python -B -m unittest discover -s tests -p 'test_*.py' -v
