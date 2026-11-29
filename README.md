@@ -4,41 +4,62 @@ collect papers that cite your work, verify each reference, and keep the pdfs and
 
 the collector checks openalex, semantic scholar, and opencitations. it keeps search results separate from verified citations and can download available open pdfs into the inbox. you can also drop in a pdf or import a citation export.
 
-## get started
+## install
 
-from the project folder on macos or linux, with python 3.11 or newer:
+you’ll need git and python 3.11 or newer on macos or linux. run these commands in bash or zsh:
 
 ```sh
+git clone https://github.com/mehmet-bicakci/citation-library.git
+cd citation-library
+python3 --version
 python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-python3 citation_library.py init ~/my-citations
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
-add a publication you want to track. this example uses a fictional title. substitute your own details and supply `--doi` when you know it.
+## try your first citation
+
+start with an offline demo. the setup script creates a temporary library outside the checkout, tracks one fictional article, and puts a two-page citing pdf and its matching review file in that library. this walkthrough uses no provider accounts or api keys.
 
 ```sh
-python3 citation_library.py --library ~/my-citations add-work \
-  --title "a sample research article" --year 2025 --authors "Jane Smith; Alex Chen"
-python3 citation_library.py --library ~/my-citations open
+demo_dir="$(mktemp -d)/citation-demo"
+.venv/bin/python examples/prepare_demo.py "$demo_dir"
+.venv/bin/python citation_library.py --library "$demo_dir" scan
 ```
 
-`open` rebuilds `Library.html` from your files and opens it in your browser. the command that adds a work prints the id to use when reviewing citations to that work.
+the scan should show one ready pdf. open the pdf from the demo's `inbox/` folder and check the reference on pdf page 2. the supplied `review.json` points to that page and to the tracked work, `W0001`. then file it and validate the library:
+
+```sh
+.venv/bin/python citation_library.py --library "$demo_dir" apply "$demo_dir/review.json"
+.venv/bin/python citation_library.py --library "$demo_dir" validate
+.venv/bin/python citation_library.py --library "$demo_dir" open
+```
+
+validation should report **1 citing work, 1 citation link, and 1 directly verified link**. the inbox is now empty and the pdf is filed under the tracked work and year. in the browser, find the citing article and open its evidence to see the page link. if no browser opens, open `Library.html` directly from the demo folder printed by the setup script.
+
+## start your own library
+
+choose a new folder outside the checkout. use your publication details and add `--doi "10.…"` when you know the doi. the command prints the work id, which you’ll use when reviewing a citation.
+
+```sh
+.venv/bin/python citation_library.py init ~/my-citations
+.venv/bin/python citation_library.py --library ~/my-citations add-work \
+  --title "your publication title" --year 2025 --authors "Your Name; Coauthor Name"
+.venv/bin/python citation_library.py --library ~/my-citations open
+```
 
 ## collect and review papers
 
-1. run the search or put a pdf you already have in your library's `inbox/` folder.
-2. run the inbox scan. suggested matches help you find the right page and work to check.
-3. read the actual reference and check the citing paper's title, author list, publication year, and version. prepare a review file and apply it. keep unresolved files in the inbox until you have enough evidence.
+1. put a citing pdf in your library's `inbox/` folder or use a [database search](#search-access-and-imports).
+2. run the inbox scan. the scanner gives newly copied files time to finish. if it reports a waiting file, wait about 15 seconds and scan again. open the browser's inbox view for suggested work ids and pdf pages.
+3. check the citing paper's title, authors, year, version, and actual reference. save a review file as `~/my-citations/review.json` and apply it. keep unresolved files in the inbox until you have enough evidence.
 
 ```sh
-python3 citation_library.py --library ~/my-citations search
-python3 citation_library.py --library ~/my-citations scan
-python3 citation_library.py --library ~/my-citations apply review.json
-python3 citation_library.py --library ~/my-citations validate
+.venv/bin/python citation_library.py --library ~/my-citations scan
+.venv/bin/python citation_library.py --library ~/my-citations apply ~/my-citations/review.json
+.venv/bin/python citation_library.py --library ~/my-citations validate
 ```
 
-here is a fictional review file for an inbox pdf that cites your first work. change every field to reflect what you inspected. the page is the pdf page number starting at 1.
+use this example as a template. set `pdf` to the path relative to your library folder, including `inbox/`. change the other fields to match what you inspected. count pdf pages from 1.
 
 ```json
 {
@@ -63,6 +84,10 @@ applying a review files the pdf under each cited work and publication year, upda
 
 configure providers in your library's `catalog/search_config.json`. coverage depends on provider access and rate limits. partial and blocked searches are recorded alongside the results already collected.
 
+```sh
+.venv/bin/python citation_library.py --library ~/my-citations search
+```
+
 | provider | environment variable |
 | --- | --- |
 | openalex | `OPENALEX_API_KEY` |
@@ -73,8 +98,8 @@ configure providers in your library's `catalog/search_config.json`. coverage dep
 for a search with no pdf downloads or an import of a citing export for a particular tracked work, use the collector directly.
 
 ```sh
-python3 helpers/harvest.py --root ~/my-citations --no-download
-python3 helpers/harvest.py --root ~/my-citations \
+.venv/bin/python helpers/harvest.py --root ~/my-citations --no-download
+.venv/bin/python helpers/harvest.py --root ~/my-citations \
   --import-file citations.ris --import-source "citation export" --work-id W0001
 ```
 
@@ -87,6 +112,6 @@ keep the library folder outside this checkout so your workbook, papers, source e
 to run the offline search and intake tests:
 
 ```sh
-python3 -m pip install -r requirements-dev.txt
-python3 -B -m unittest discover -s helpers -p 'test_*.py'
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -B -m unittest discover -s helpers -p 'test_*.py'
 ```

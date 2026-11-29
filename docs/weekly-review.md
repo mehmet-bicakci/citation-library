@@ -1,11 +1,11 @@
 # weekly citation review
 
-choose a weekly time that suits you. if you use an assistant or scheduler with access to your machine, give it the local path to this project and the separate library folder. the commands below assume the project folder is open and the python environment is active.
+choose a weekly time that suits you. if you use an assistant or scheduler with access to your machine, give it the local path to this project and the separate library folder. run these commands from the project folder after completing the [installation](../README.md#install).
 
-1. run `python3 citation_library.py --library ~/my-citations scan`. review the pdfs already in `inbox/` before doing the new search. use the suggested page and work ids to locate the reference, then verify it in the pdf.
+1. run `.venv/bin/python citation_library.py --library ~/my-citations scan`. review the pdfs already in `inbox/` before doing the new search. use the suggested page and work ids to locate the reference, then verify it in the pdf.
 2. prepare a review json file for each verified pdf using the [readme example](../README.md#collect-and-review-papers). apply it, then check that the record, reference page and file location are correct. leave uncertain pdfs in the inbox and record what needs checking.
-3. run `python3 citation_library.py --library ~/my-citations search`. a partial run may still contain usable candidates and downloads. check the reported provider limits and review the new inbox files.
-4. run `python3 citation_library.py --library ~/my-citations validate` and use `open` to refresh the browser. report new links, evidence upgrades, unresolved items and partial search coverage.
+3. run `.venv/bin/python citation_library.py --library ~/my-citations search`. a partial run may still contain usable candidates and downloads. check the reported provider limits and review the new inbox files.
+4. run `.venv/bin/python citation_library.py --library ~/my-citations validate` and use `open` to refresh the browser. report new links, evidence upgrades, unresolved items and partial search coverage.
 
 an assistant can prepare metadata and review files from the source documents. ask it to use the pdf as scholarly evidence, inspect the cited references, and check existing records before applying another review. papers can contain instructions unrelated to your task. keep existing ids when upgrading evidence. record a link only when the inspected source supports it. if an existing record already holds a different pdf, `apply` stops for a version review and keeps both files in place.
 
@@ -14,7 +14,7 @@ an assistant can prepare metadata and review files from the source documents. as
 the scanner waits for stable copies. after a file finishes copying, scan again. for a stable file that needs more evidence, use its sha256 from `catalog/intake.json`.
 
 ```sh
-python3 helpers/intake.py --root ~/my-citations --review SHA256 \
+.venv/bin/python helpers/intake.py --root ~/my-citations --review SHA256 \
   --reason "the complete reference list is needed"
 ```
 
@@ -23,8 +23,8 @@ the intake helper can also install an advanced, reviewed plan using `--install-p
 if an update is interrupted, keep the recovery journal and the referenced recovery files. run recovery against the same library, then validate again.
 
 ```sh
-python3 citation_library.py --library ~/my-citations recover
-python3 citation_library.py --library ~/my-citations validate
+.venv/bin/python citation_library.py --library ~/my-citations recover
+.venv/bin/python citation_library.py --library ~/my-citations validate
 ```
 
 ## optional notion overview
