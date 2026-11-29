@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>citation library</title>
+<style>
+:root{color-scheme:light;--paper:#f8f7f3;--ink:#202b2a;--muted:#687470;--rule:#dfe3de;--green:#235f4f;--wash:#e8eeea;--warm:#f2e7d7}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button,a{touch-action:manipulation}button{cursor:pointer;color:inherit}a{color:var(--green);text-underline-offset:3px}
+.shell{display:grid;grid-template-columns:265px minmax(0,1fr);min-height:100vh}.rail{padding:34px 18px 30px 24px;border-right:1px solid var(--rule);background:#eff1ed;position:sticky;top:0;height:100vh;overflow:auto}.owner{font-size:14px;font-weight:650;margin:0 0 25px}.owner span{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:3px}.nav,.work{border:0;background:transparent;display:flex;text-align:left;justify-content:space-between;gap:8px;width:100%;padding:9px 12px;border-radius:7px;margin:2px 0}.nav.active,.work.active{background:var(--green);color:white}.count{font-size:12px;opacity:.8;flex-shrink:0}.rail h2{font-size:11px;letter-spacing:.09em;text-transform:none;color:var(--muted);margin:26px 12px 10px}.work{font-size:13px}.work em{font-size:11px;font-style:normal;opacity:.65;display:block}.rail-bottom{padding:22px 12px 0;font-size:12px;display:grid;gap:10px}.main{padding:38px 44px 70px;min-width:0;max-width:1500px;width:100%;margin:0 auto}header{display:flex;justify-content:space-between;align-items:start;gap:20px;margin-bottom:26px}h1{font-size:32px;letter-spacing:-1px;line-height:1.2;margin:0;font-weight:620}.fresh{font-size:12px;color:var(--muted);margin-top:9px}.primary{background:var(--green);color:#fff;border:1px solid var(--green);padding:9px 14px;border-radius:6px}.soft{border:1px solid var(--rule);background:#fff;padding:8px 12px;border-radius:6px}.tools{display:flex;gap:8px;flex-wrap:wrap}.summary{display:flex;gap:32px;padding:0 0 25px;border-bottom:1px solid var(--rule);margin-bottom:24px}.summary strong{font-size:24px;display:block;font-weight:580}.summary span{font-size:12px;color:var(--muted)}.search{width:100%;padding:13px 15px;border:1px solid #c8d2cc;border-radius:7px;background:#fff;color:var(--ink)}.filters{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 24px}select{background:#fff;border:1px solid var(--rule);padding:8px 30px 8px 10px;border-radius:6px;max-width:100%}.scope{background:var(--wash);padding:16px 18px;border-radius:8px;margin-bottom:20px;display:none}.scope h2{font-size:18px;line-height:1.4;margin:0 0 6px}.scope p{font-size:12px;color:var(--muted);margin:0}.result-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:8px;gap:15px}.record{border-top:1px solid var(--rule);padding:22px 0;display:grid;grid-template-columns:48px minmax(0,1fr) 124px;gap:15px}.year{font-size:13px;font-weight:600;padding-top:2px}.record h3{font-size:17px;line-height:1.4;font-weight:600;margin:0 0 7px;letter-spacing:-.15px}.byline{font-size:13px;color:var(--muted);margin:0 0 5px}.venue{font-size:12px;color:var(--muted);margin:0 0 10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:11px;border:0;border-radius:4px;background:var(--wash);padding:4px 7px}.status{font-size:11px;color:var(--green);display:block;margin-top:10px}.status.missing{color:#866339}.actions{display:flex;align-items:stretch;flex-direction:column;gap:9px;padding-top:3px}.open{display:block;background:var(--green);color:#fff;text-decoration:none;text-align:center;border-radius:5px;padding:8px 9px;font-size:12px}.secondary{display:block;text-align:center;font-size:12px}.details{margin-top:13px;font-size:12px}.details summary{cursor:pointer;color:var(--muted);width:fit-content}.details section{padding:12px 14px;background:#fff;border:1px solid var(--rule);border-radius:6px;margin-top:10px}.details h4{font-size:12px;margin:0 0 6px}.details p{margin:5px 0;overflow-wrap:anywhere}.evidence{margin-top:13px;padding-top:10px;border-top:1px solid var(--rule)}.file-link{display:block;margin:5px 0;overflow-wrap:anywhere}.empty{padding:45px 0;color:var(--muted)}.queue-note{font-size:13px;color:var(--muted)}.tag{font-size:11px;border-radius:4px;background:var(--warm);padding:4px 7px;display:inline-block;margin:8px 0}.pending-row{border-top:1px solid var(--rule);padding:16px 0;overflow-wrap:anywhere}.history{border-top:1px solid var(--rule);padding:20px 0}.history h3{font-size:15px;margin:0 0 8px}.history p{font-size:13px;margin:5px 0}.history small{color:var(--muted)}dialog{border:1px solid var(--rule);border-radius:12px;max-width:600px;width:calc(100% - 32px);padding:28px;background:var(--paper);color:var(--ink)}dialog::backdrop{background:#20332c66}dialog h2{font-size:22px;margin:0 0 14px}dialog p{font-size:14px}dialog textarea{width:100%;min-height:160px;resize:vertical;font:13px/1.5 monospace;padding:12px;border:1px solid var(--rule);background:white}dialog .tools{justify-content:flex-end;margin-top:18px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.mobile-nav{display:none}.hint{font-size:12px;color:var(--muted)}[hidden]{display:none!important}
+@media(max-width:1000px){.shell{grid-template-columns:220px minmax(0,1fr)}.main{padding:30px 25px}.rail{padding-left:12px}.summary{gap:24px}.record{grid-template-columns:43px minmax(0,1fr)}.actions{grid-column:2;flex-direction:row;align-items:center;flex-wrap:wrap}.open{padding:7px 14px}.record h3{font-size:16px}}
+@media(max-width:700px){.shell{display:block}.rail{display:none;position:static;height:auto;border-right:0;border-bottom:1px solid var(--rule)}.rail.show{display:block}.mobile-nav{display:block;margin-bottom:16px}.main{padding:22px 19px 50px}h1{font-size:28px}header{flex-direction:column;gap:16px}.summary{gap:23px;flex-wrap:wrap}.summary strong{font-size:22px}.filters select{flex:1;min-width:120px}.record{gap:9px;grid-template-columns:38px minmax(0,1fr)}.result-head{align-items:flex-start}.result-head .soft{font-size:11px}.byline{font-size:12px}}
+@media print{.rail,.tools,.filters,.search,.mobile-nav,.result-head button,.actions{display:none}.shell{display:block}.main{padding:0}.record{break-inside:avoid}body{background:white}}
+.search-intro{padding:19px 21px;background:var(--wash);border-radius:8px;margin-bottom:22px}.search-intro h2{font-size:17px;margin:0 0 8px}.search-intro p{font-size:13px;margin:7px 0}.search-intro .tools{margin-top:14px}.search-notice{padding:12px 15px;border:1px solid #d7b888;background:var(--warm);border-radius:6px;margin:12px 0;font-size:13px;overflow-wrap:anywhere}.providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:18px 0}.provider{padding:13px 15px;border:1px solid var(--rule);border-radius:7px;background:#fff;overflow-wrap:anywhere}.provider strong{font-size:13px;display:block}.provider p{font-size:12px;margin:5px 0 0;color:var(--muted)}.provider .tag{margin:5px 0 0}.search-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:20px 0 15px}.search-controls button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}.search-controls .hint{margin-left:5px}.search-meta{font-size:12px;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}.coverage-line{padding:8px 0;border-top:1px solid var(--rule);font-size:12px;overflow-wrap:anywhere}.search-record h3{overflow-wrap:anywhere}.search-record .tag{margin-top:0}.search-run p{font-size:12px}.source-links{display:flex;gap:10px;flex-wrap:wrap;margin:9px 0}.search-controls select{min-width:120px}
+.intake-intro{border:1px solid #ccd9d1;border-radius:10px;background:#fff;padding:22px 24px;margin-bottom:22px}.intake-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.intake-head h2{font-size:22px;letter-spacing:-.4px;margin:0}.intake-intro p{font-size:13px;color:var(--muted);max-width:760px;margin:10px 0}.intake-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:19px 0}.intake-step{padding:10px 12px;background:var(--wash);border-radius:6px;font-size:12px}.intake-step strong{display:block;font-size:13px;color:var(--green)}.intake-intro .tag{margin:0}.intake-snapshot{font-size:12px;color:var(--muted);margin:10px 0 18px;overflow-wrap:anywhere}.intake-empty{padding:28px 24px;border:1px dashed #bbcabe;border-radius:9px;margin:16px 0;background:#f2f5ef}.intake-empty h3{margin:0 0 6px;font-size:18px}.intake-empty p{font-size:13px;margin:4px 0;color:var(--muted)}.intake-item{border-top:1px solid var(--rule);padding:20px 0}.intake-item h3{font-size:16px;line-height:1.45;margin:0 0 6px;overflow-wrap:anywhere}.intake-item p{font-size:13px;margin:7px 0;color:var(--muted);overflow-wrap:anywhere}.intake-matches{margin-top:14px;font-size:12px}.intake-matches h4{font-size:12px;margin:0 0 6px}.intake-receipt{margin-top:22px;padding:18px 20px;border:1px solid var(--rule);border-radius:8px;background:#fff}.intake-receipt h3{font-size:14px;margin:0 0 8px}.intake-receipt p{font-size:13px;margin:5px 0;overflow-wrap:anywhere}.intake-rail{margin:0 0 7px;text-align:left}.intake-badge{font-size:11px;padding:5px 9px;border-radius:5px;color:var(--green);background:var(--wash)}@media(max-width:700px){.intake-intro{padding:18px}.intake-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.intake-head h2{font-size:20px}}
+</style></head>
+<body><div class="shell"><aside class="rail" id="rail">
+<p class="owner">citation library<span>local research workspace</span></p>
+<div id="views"></div><h2>your works</h2><div id="works"></div>
+<div class="rail-bottom"><a href="citation_tracker.xlsx">citation workbook</a><a id="guide" hidden>library guide</a><div id="notion" hidden></div><button class="soft intake-rail" id="intake-rail">inbox readiness</button><button class="soft" id="ai-rail">prepare an ai update</button></div>
+</aside><main class="main">
+<button class="soft mobile-nav" id="menu" aria-expanded="false">browse your works</button>
+<header><div><h1 id="heading">citation library</h1><div class="fresh" id="fresh"></div></div><div class="tools"><button class="soft" id="weekly">citation searches</button><button class="soft" id="add">add pdfs</button><button class="primary" id="ai">prepare an ai update</button></div></header>
+<div class="summary" id="summary"></div>
+<section class="scope" id="scope"></section>
+<label class="sr" for="search">search citations</label><input class="search" id="search" type="search" placeholder="search title, author, doi, venue or id" autocomplete="off">
+<div class="filters" id="filters">
+<label><span class="sr">Publication year</span><select id="year"><option value="">all years</option></select></label>
+<label><span class="sr">PDF availability</span><select id="availability"><option value="">all pdf statuses</option><option value="full">full text available</option><option value="missing">full text needed</option><option value="partial">preview or screenshot only</option></select></label>
+<label><span class="sr">Citation evidence</span><select id="evidence"><option value="">all evidence</option><option value="direct">directly verified</option><option value="review">direct verification needed</option><option value="self">self-citation</option></select></label>
+<label><span class="sr">Sort order</span><select id="sort"><option value="newest">newest first</option><option value="oldest">oldest first</option><option value="title">title a–z</option><option value="author">author a–z</option></select></label>
+<button class="soft" id="reset">reset filters</button></div>
+<div class="result-head"><span id="result-count" aria-live="polite"></span><button class="soft" id="export">export results csv</button></div>
+<div id="results"></div>
+</main></div>
+<dialog id="add-dialog"><h2>drop a pdf into your inbox</h2><p>place new pdfs in the <strong>inbox</strong> folder beside this library. keep the cited title with any citation alert you add.</p><p>review the reference pages before adding a citation or filing its pdf.</p><p><a href="inbox/">open inbox folder</a></p><p class="hint">run the <code>scan</code> command from the library guide to refresh the inbox view.</p><div class="tools"><button class="soft" data-close>close</button><button class="primary" id="add-ai">prepare an ai review</button></div></dialog>
+<dialog id="ai-dialog"><h2>update with ai</h2><p>copy the request to an ai assistant with access to your local library.</p><textarea id="ai-text" aria-label="AI update request"></textarea><div class="tools"><span class="hint" id="copied" aria-live="polite"></span><button class="soft" data-close>close</button><button class="primary" id="copy">copy request</button></div></dialog>
+<dialog id="search-dialog"><h2>run a citation search</h2><p>run <code>python3 citation_library.py --library /path/to/library search</code> from the project checkout. that command queries your configured sources and can collect openly available pdfs.</p><p class="hint">reload this page after the command finishes.</p><div class="tools"><button class="soft" data-close>close</button><button class="primary" id="search-ai">Ask AI to search and review</button></div></dialog>
+<script type="application/json" id="library-data">__LIBRARY_DATA__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("library-data").textContent);
+const $=id=>document.getElementById(id);
+const state={view:"all",work:"",query:"",year:"",availability:"",evidence:"",sort:"newest",searchMode:"new",searchYear:""};
+const searches=data.search_data||{providers:[],coverage:[],candidates:[],runs:[],latest_run:{}};
+const searchCandidates=Array.isArray(searches.candidates)?searches.candidates:[];
+const list=value=>Array.isArray(value)?value:[];
+const readable=value=>String(value??"").replaceAll("_"," ");
+const newSearchLink=row=>!["rejected","excluded","imported","resolved","dismissed"].includes(String(row.review_status||"").toLowerCase())&&list(row.work_ids).some(id=>!list(row.known_link_work_ids).includes(id));
+const workMap=new Map(data.works.map(work=>[work.id,work]));
+const direct=grade=>["Publisher verified","Institution verified"].includes(grade);
+const norm=text=>String(text??"").toLowerCase().replace(/ı/g,"i").normalize("NFKD").replace(/[\u0300-\u036f]/g,"");
+const full=row=>row.files.some(file=>file.kind==="full_text");
+const rels=row=>state.work?row.links.filter(link=>link.work===state.work):row.links;
+const fileURL=path=>path.split("/").map(encodeURIComponent).join("/");
+function safeURL(value){
+try{const url=new URL(String(value));return ["http:","https:"].includes(url.protocol)?url.href:""}catch{return ""}
+}
+const fileLabel=file=>(file.format||file.kind).replaceAll("_"," ");
+function proofSources(proof){
+if(proof.sources)return proof.sources;
+const url=safeURL(proof.url);return url?[{url,local:false}]:[];
+}
+function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
+function link(text,url,cls){const a=el("a",cls,text);a.href=url;if(/^https?:/i.test(url)){a.target="_blank";a.rel="noopener"}return a}
+function button(text,cls,fn){const node=el("button",cls,text);node.type="button";node.addEventListener("click",fn);return node}
+function choose(view,work=""){state.view=view;state.work=work;render();window.scrollTo(0,0);if(innerWidth<701){$("rail").classList.remove("show");$("menu").setAttribute("aria-expanded","false")}}
+function filtered(){const query=norm(state.query);return data.citations.filter(row=>{
+if(state.work&&!row.links.some(item=>item.work===state.work))return false;
+if(query){const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.venue,...row.links.map(x=>x.work)].join(" "));if(!query.split(/\s+/).every(term=>index.includes(term)))return false;}
+if(state.year&&row.year!==state.year)return false;
+if(state.availability==="full"&&!full(row))return false;
+if(state.availability==="missing"&&full(row))return false;
+if(state.availability==="partial"&&(full(row)||!row.files.length))return false;
+const relevant=rels(row);
+if(state.evidence==="direct"&&!relevant.some(item=>direct(item.grade)))return false;
+if(state.evidence==="review"&&!relevant.some(item=>!direct(item.grade)))return false;
+if(state.evidence==="self"&&!relevant.some(item=>item.overlap==="Self-citation"))return false;
+return true;
+}).sort((a,b)=>state.sort==="title"?a.title.localeCompare(b.title):state.sort==="author"?a.authors.localeCompare(b.authors):state.sort==="oldest"?Number(a.year)-Number(b.year)||a.title.localeCompare(b.title):Number(b.year)-Number(a.year)||a.title.localeCompare(b.title))}
+function navigation(){
+$("views").replaceChildren();
+for(const [key,title,count] of [["all","all citations",data.citations.length],["searches","automatic searches",searchCandidates.filter(newSearchLink).length],["queue","needs attention",data.queue.length],["inbox","inbox",data.pending.length],["history","update history",data.history.length]]){
+const b=button(title,"nav"+(state.view===key&&!state.work?" active":""),()=>choose(key));b.append(el("span","count",count));$("views").append(b)}
+$("works").replaceChildren();
+for(const work of data.works){const count=state.view==="searches"?searchCandidates.filter(row=>list(row.work_ids).includes(work.id)&&newSearchLink(row)).length:data.citations.filter(row=>row.links.some(item=>item.work===work.id)).length;
+const b=button("","work"+(state.work===work.id?" active":""),()=>choose(state.view==="searches"?"searches":"all",work.id));const title=el("span","",work.group.replace(/^P\d+ |^S\d+ /i,""));title.append(el("em","",work.id+" · "+work.year));b.append(title,el("span","count",count));b.title=work.title;$("works").append(b)}
+}
+function renderSummary(rows){
+$("summary").replaceChildren();
+const matchingLinks=rows.flatMap(row=>rels(row)).filter(item=>state.evidence==="direct"?direct(item.grade):state.evidence==="review"?!direct(item.grade):state.evidence==="self"?item.overlap==="Self-citation":true);
+for(const [count,label] of [[matchingLinks.length,"citation links"],[rows.length,"citing works"],[rows.filter(full).length,"full texts"]]){
+ const item=el("div");item.append(el("strong","",count),el("span","",label));$("summary").append(item);
+}
+}
+function record(row){
+const article=el("article","record");article.dataset.id=row.id;article.append(el("div","year",row.year||"—"));const body=el("div");
+body.append(el("h3","",row.title),el("p","byline",row.authors.replaceAll("; "," · ")),el("p","venue",row.venue));
+const chips=el("div","chips");for(const item of row.links){const work=workMap.get(item.work);const b=button(work?work.group:item.work,"chip",()=>choose("all",item.work));b.title=work?.title||item.work;chips.append(b)}body.append(chips);
+const grades=[...new Set(rels(row).map(item=>item.grade))].join(" · ");
+body.append(el("span","status"+(full(row)?"":" missing"),row.id+" · "+(full(row)?"Full text":row.files.length?"Partial document":"PDF needed")+" · "+grades));
+const details=el("details","details");details.append(el("summary","","Evidence and file details"));const section=el("section");
+if(row.doi)section.append(el("p","","DOI "+row.doi));if(row.notes)section.append(el("p","",row.notes));
+for(const file of row.files){for(const path of file.paths){section.append(link(fileLabel(file)+" · "+path,fileURL(path),"file-link"))}if(file.notes)section.append(el("p","hint",file.notes))}
+for(const item of row.links){const part=el("div","evidence");part.append(el("h4","",item.work+" · "+item.grade+" · "+item.overlap));
+for(const proof of item.evidence){
+const p=el("p"),sources=proofSources(proof);
+const label=proof.id+(proof.id===item.primary?" · Primary evidence":"");
+p.append(el("strong","",label));
+for(const [index,source] of sources.entries()){
+const url=source.local?fileURL(source.url)+(source.fragment?"#"+encodeURI(source.fragment):""):safeURL(source.url);
+if(url){p.append(document.createTextNode(" · "),link(sources.length===1?"Open source":"Source "+(index+1),url))}
+}
+if(proof.locator)p.append(document.createTextNode(" — "+proof.locator));
+part.append(p);
+part.append(el("p","hint",[proof.grade,proof.checked].filter(Boolean).join(" · ")));
+if(!sources.length&&proof.url)part.append(el("p","hint","Recorded source "+proof.url));
+if(proof.notes)part.append(el("p","hint",proof.notes));
+}
+if(item.action)part.append(el("p","","Next action. "+item.action));section.append(part)}
+details.append(section);body.append(details);article.append(body);
+const actions=el("div","actions");const preferred=row.files.find(file=>file.kind==="full_text")||row.files[0];
+if(preferred)actions.append(link(full(row)?"Open PDF":"Open "+fileLabel(preferred),fileURL(preferred.paths[0]),"open"));
+const source=safeURL(row.url);if(source)actions.append(link("Publisher / source",source,preferred?"secondary":"open"));if(!full(row)&&safeURL(row.pdf_url)&&safeURL(row.pdf_url)!==source)actions.append(link("PDF source",row.pdf_url,"secondary"));
+article.append(actions);return article}
+function searchDate(value){if(!value)return "";const date=new Date(value);return Number.isNaN(date.getTime())?String(value):date.toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"})}
+function searchProvider(source){const id=typeof source==="string"?source:String(source?.provider||source?.source||source?.id||source?.label||"");const provider=list(searches.providers).find(row=>row&&String(row.id)===id);return provider?.label||id||"Database"}
+function searchSourceURL(source){if(typeof source==="string")return safeURL(source);if(!source||typeof source!=="object")return "";return safeURL(source.url||source.query_url||source.source_url||"")}
+function searchSummary(value){
+if(typeof value==="string")return value;
+if(value&&typeof value==="object"){
+ const fields=[["targets","outputs considered"],["new_candidates","new search records"],["pdfs_downloaded","pdfs downloaded"]];
+ const known=fields.filter(([key])=>typeof value[key]==="number").map(([key,label])=>value[key]+" "+label);
+ return known.length?known.join(" · "):Object.entries(value).filter(([,v])=>["string","number"].includes(typeof v)).map(([key,v])=>readable(key)+": "+v).join(" · ");
+}return ""}
+
+function searchRecord(row){
+const article=el("article","record search-record");article.dataset.searchId=String(row.id||"");article.append(el("div","year",row.year||"—"));const body=el("div");
+body.append(el("h3","",row.title||"Untitled candidate"),el("p","byline",String(row.authors||"").replaceAll("; "," · ")));
+const chips=el("div","chips");for(const id of list(row.work_ids)){const work=workMap.get(id);const registered=list(row.known_link_work_ids).includes(id);const b=button((work?.group||id)+(registered?" · registered":" · new link"),"chip",()=>choose("searches",id));b.title=work?.title||id;chips.append(b)}body.append(chips);
+const providers=[...new Set(list(row.sources).map(searchProvider))];
+body.append(el("p","search-meta",providers.length?"Found through "+providers.join(" · "):"Source not recorded"));
+if(row.known_citer_id)body.append(el("p","search-meta","Already registered as "+row.known_citer_id+"; new links and PDFs are reviewed separately."));
+const status=newSearchLink(row)?"New citation link to review":row.review_status?readable(row.review_status):"Previously registered relationship";
+body.append(el("span","tag",status));
+const dates=[row.first_seen?"First found "+searchDate(row.first_seen):"",row.last_seen?"Last found "+searchDate(row.last_seen):""].filter(Boolean);if(dates.length)body.append(el("p","search-meta",dates.join(" · ")));
+const detail=el("details","details");detail.append(el("summary","","Search and PDF details"));const section=el("section");
+if(row.doi)section.append(el("p","","DOI "+row.doi));section.append(el("p","","Search result "+(row.id||"—")));
+section.append(el("p","",row.local_pdf?"PDF collected in the inbox. Check its identity and references before filing.":"PDF status: "+readable(row.pdf_status||"No local PDF collected")));
+const urls=new Set();for(const source of list(row.sources)){const url=searchSourceURL(source);if(url&&!urls.has(url)){urls.add(url);section.append(link(searchProvider(source)+" source",url,"file-link"))}}
+if(row.pdf_path)section.append(el("p","hint",row.pdf_path));detail.append(section);body.append(detail);article.append(body);
+const actions=el("div","actions");if(row.local_pdf)actions.append(link("Review PDF",fileURL(row.pdf_path),"open"));const source=safeURL(row.url)||(row.doi?safeURL("https://doi.org/"+row.doi):"");if(source)actions.append(link("Publisher / source",source,row.local_pdf?"secondary":"open"));
+if(row.known_citer_id){actions.append(button("View registered work","soft",()=>{Object.assign(state,{query:row.known_citer_id,year:"",availability:"",evidence:"",sort:"newest"});$("search").value=state.query;for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];choose("all")}))}article.append(actions);return article;
+}
+function renderSearches(){
+const result=$("results"),latest=searches.latest_run||{};
+const intro=el("section","search-intro");intro.append(el("h2","","citation searches"),el("p","","Search across the configured databases and collect PDFs from open sources. Results stay separate from your registered citations until their identity and references are checked."));
+if(latest.started||latest.completed)intro.append(el("p","","Latest search: "+searchDate(latest.completed||latest.started)+(latest.status?" · "+readable(latest.status):"")));
+else intro.append(el("p","","No automatic search has been recorded yet."));
+const summary=searchSummary(latest.summary);if(summary)intro.append(el("p","",summary));
+const tools=el("div","tools");tools.append(button("Run a search","primary",()=>$("search-dialog").showModal()),button("Review results with AI","soft",()=>ai(true)));intro.append(tools);result.append(intro);
+if(searches.source_warning)result.append(el("p","search-notice",searches.source_warning));
+if(searches.load_error)result.append(el("p","search-notice","The saved search results could not be read: "+searches.load_error+". Your registered library is still available. Ask AI to check the search log."));
+if(latest.status&&!["complete","completed","success","ok"].includes(String(latest.status).toLowerCase()))result.append(el("p","search-notice","This search is "+readable(latest.status)+". Review the database messages below; an unavailable database does not mean it found no citations."));
+const providers=el("div","providers");for(const provider of list(searches.providers)){if(!provider||typeof provider!=="object")continue;const card=el("div","provider");card.append(el("strong","",provider.label||provider.id||"Database"),el("span","tag",readable(provider.status||"Not checked")));const coverage=list(searches.coverage).filter(row=>row.provider===provider.id);
+const checked=coverage.filter(row=>row.status==="complete").length,blocked=coverage.filter(row=>row.status==="blocked").length;
+if(coverage.length)card.append(el("p","",checked+" outputs searched"+(blocked?" · "+blocked+" temporarily blocked":" · "+(coverage.length-checked)+" need matching or identifiers")));
+if(String(provider.message||"").includes("429"))card.append(el("p","","The public API is rate-limited. An API key can improve reliability."));
+if(provider.message){const details=el("details","details");details.append(el("summary","","Access details"),el("p","",provider.message));card.append(details)}providers.append(card)}if(providers.childNodes.length)result.append(providers);
+if(list(searches.coverage).length){const details=el("details","details");details.append(el("summary","","Search coverage by your work"));const section=el("section");for(const row of searches.coverage){if(!row||typeof row!=="object")continue;const count=row.citation_count??row.count??row.records;const text=[row.work_id||row.Work_ID||row.work||"",searchProvider(row.provider||row.source||""),readable(row.status||""),count!==undefined?String(count)+" results":""].filter(Boolean).join(" · ");section.append(el("div","coverage-line",text+(row.message?" — "+row.message:"")))}details.append(section);result.append(details)}
+const controls=el("div","search-controls");for(const [key,label] of [["new","New links to review"],["all","All search results"]]){const b=button(label,"soft",()=>{state.searchMode=key;render()});b.setAttribute("aria-pressed",String(state.searchMode===key));controls.append(b)}
+const year=el("select");year.id="search-year";year.setAttribute("aria-label","Search-result publication year");year.append(new Option("All publication years",""));for(const value of [...new Set(searchCandidates.map(row=>String(row.year||"")).filter(Boolean))].sort().reverse())year.append(new Option(value,value));year.value=state.searchYear;year.addEventListener("change",event=>{state.searchYear=event.target.value;render()});controls.append(year);
+if(state.work)controls.append(button("All your works","soft",()=>choose("searches")));result.append(controls);
+const query=norm(state.query);const rows=searchCandidates.filter(row=>{
+if(state.searchMode==="new"&&!newSearchLink(row))return false;if(state.work&&!list(row.work_ids).includes(state.work))return false;if(state.searchYear&&String(row.year)!==state.searchYear)return false;
+const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.known_citer_id,...list(row.work_ids),...list(row.sources).map(searchProvider)].join(" "));return !query||query.split(/\s+/).every(term=>index.includes(term));
+}).sort((a,b)=>String(b.first_seen||"").localeCompare(String(a.first_seen||""))||Number(b.year)-Number(a.year)||String(a.title||"").localeCompare(String(b.title||"")));
+$("result-count").textContent=rows.length+" search "+(rows.length===1?"result":"results")+(state.work?" for "+state.work:"");
+for(const row of rows)result.append(searchRecord(row));if(!rows.length)result.append(el("p","empty",searches.load_error?"Search results are unavailable until the saved file is repaired.":state.searchMode==="new"?"No new citation links match this view. Database coverage and errors are shown above.":"No search results match these filters."));
+if(list(searches.runs).length>1){const history=el("details","details");history.append(el("summary","","Earlier automatic searches"));const section=el("section");for(const run of searches.runs.slice(1,13)){if(!run||typeof run!=="object")continue;const item=el("div","search-run");item.append(el("p","",searchDate(run.completed||run.started||run.date)+" · "+readable(run.status||"")+(run.id?" · "+run.id:"")));const message=searchSummary(run.summary);if(message)item.append(el("p","hint",message));section.append(item)}history.append(section);result.append(history)}
+}
+
+function intakeDate(value){if(!value)return "";const date=new Date(value);return Number.isNaN(date.valueOf())?"":date.toLocaleString("en-GB",{dateStyle:"short",timeStyle:"short"})}
+function renderInbox(){
+ const intake=data.intake||{},items=list(intake.items),result=$("results");
+ const intro=el("section","intake-intro"),head=el("div","intake-head");
+ head.append(el("h2","","pdf intake"));if(intake.enabled)head.append(el("span","intake-badge","weekly review configured"));intro.append(head);
+ intro.append(el("p","","drop a pdf into the inbox. scan it for possible matches, check the actual references, and apply a reviewed update to file it."));
+ if(intake.enabled)intro.append(el("p","","configured review: "+intake.schedule_label+"."));
+ const tools=el("div","tools");tools.append(link("open inbox folder","inbox/","soft"),button("prepare an ai review","soft",()=>ai()));intro.append(tools);result.append(intro);
+ const stamp=intakeDate(intake.last_scan);const snapshot=el("div","intake-snapshot",(stamp?"queue last updated "+stamp+" · ":"")+(intake.scan_current?"scan matches this saved view":"a fresh local scan is needed"));
+ snapshot.append(el("div","","run the scan command and reload this page to see changes to the inbox."));result.append(snapshot);
+ if(intake.load_error)result.append(el("p","search-notice",intake.load_error));
+ $("result-count").textContent=items.length+" "+(items.length===1?"pdf":"pdfs")+" in the inbox";
+ if(!items.length){const empty=el("div","intake-empty");empty.append(el("h3","","ready for your next pdf"),el("p","","the inbox is clear. keep the cited title with any citation alert or supporting note."));result.append(empty)}
+ const labels={ready:"ready for ai verification",needs_review:"needs a closer look",waiting:"waiting for a fresh scan or complete file",duplicate:"possible duplicate",awaiting_info:"waiting for more information"};
+ for(const item of items){const row=el("article","intake-item");row.append(el("h3","",item.metadata?.title||item.name||"inbox pdf"));const meta=[item.name,item.pages?item.pages+" pdf pages":"",item.metadata?.authors||"",item.metadata?.year||""].filter(Boolean);row.append(el("p","",meta.join(" · ")),el("span","tag",labels[item.status]||"needs a closer look"));if(item.reason)row.append(el("p","",item.reason));if(item.path)row.append(link("open inbox pdf",fileURL(item.path),"file-link"));
+ const matches=el("div","intake-matches");if(list(item.existing_citers).length||list(item.target_hints).length){matches.append(el("h4","","unverified matches"));for(const hint of list(item.existing_citers))matches.append(el("p","","possible existing record "+hint.citer_id+(hint.reason?" · "+hint.reason:"")));for(const hint of list(item.target_hints))matches.append(el("p","","possible citation to "+hint.work_id+(list(hint.pdf_pages).length?" · pdf pages "+hint.pdf_pages.join(", "):"")+(hint.reason?" · "+hint.reason:"")));matches.append(el("p","hint","these hints do not add citations or move the file. the ai review checks the actual reference evidence."));row.append(matches)}result.append(row)}
+ const last=intake.last_intake;if(last){const receipt=el("section","intake-receipt");receipt.append(el("h3","","latest completed intake"),el("p","hint",[last.date,last.id,last.source].filter(Boolean).join(" · ")),el("p","",last.result||""));if(last.limits){const detail=el("details","details");detail.append(el("summary","","scope and limits"),el("p","",last.limits));receipt.append(detail)}result.append(receipt)}
+}
+
+function render(){
+navigation();
+$("summary").hidden=state.view!=="all";$("filters").hidden=state.view!=="all";$("export").hidden=state.view!=="all";
+$("scope").style.display=state.work?"block":"none";$("search").hidden=state.view==="history"||state.view==="inbox";
+$("heading").textContent={all:"citation library",searches:"automatic searches",queue:"needs attention",inbox:"inbox",history:"update history"}[state.view];
+if(state.work){const w=workMap.get(state.work);$("scope").replaceChildren(el("h2","",w?.title||state.work),el("p","",(w?.year||"")+" · "+state.work))}
+$("results").replaceChildren();
+if(state.view==="searches")renderSearches();
+if(state.view==="all"){const rows=filtered();renderSummary(rows);$("result-count").textContent=rows.length+" citing "+(rows.length===1?"work":"works")+(state.work?" for "+state.work:"");for(const row of rows)$("results").append(record(row));if(!rows.length){
+ const empty=el("section","search-intro");
+ if(!data.works.length){
+   empty.append(el("h2","","add your first tracked work"),
+     el("p","","use the add-work command to register a publication. include its doi if available, then search for papers that cite it. you can also drop a citing paper into the inbox."));
+   if(data.guide_url)empty.append(link("read the setup guide",data.guide_url));
+ }else{
+   empty.append(el("p","","no citations match these filters. search for incoming citations or review a pdf from your inbox."));
+ }
+ $("results").append(empty);
+}}
+if(state.view==="queue"){const rows=data.queue.filter(row=>norm(row.title+" "+row.authors+" "+row.id).includes(norm(state.query)));$("result-count").textContent=rows.length+" unresolved candidates";for(const row of rows){const item=el("article","pending-row");item.append(el("h3","",row.title),el("p","byline",[row.authors,row.year,row.id].filter(Boolean).join(" · ")),el("span","tag",row.status),el("p","queue-note",row.action));if(row.notes){const d=el("details","details");d.append(el("summary","","Source notes"),el("p","queue-note",row.notes));item.append(d)}$("results").append(item)}if(!rows.length)$("results").append(el("p","empty","No unresolved candidates match your search."))}
+if(state.view==="inbox")renderInbox();
+if(state.view==="history"){$("result-count").textContent=data.history.length+" recorded updates";for(const run of data.history){const row=el("article","history");row.append(el("h3","",run.date+" · "+run.source),el("p","",run.result),el("small","",run.scope));if(run.limits){const d=el("details","details");d.append(el("summary","","Coverage and limits"),el("p","",run.limits));row.append(d)}$("results").append(row)}}
+}
+const refreshed=new Date(data.generated);
+$("fresh").textContent="latest recorded check "+(data.last_check||"not recorded")+" · browser refreshed "+refreshed.toLocaleString();
+const notion=data.notion||{},notionURL=safeURL(notion.page_url);
+if(notionURL){const block=$("notion");block.hidden=false;block.append(link("notion overview",notionURL));const status=el("span","status"+(notion.current?"":" missing"),notion.current?"notion current":"notion update due");status.title="compared with local data at browser refresh. update the optional notion overview after validation.";block.append(status);if(notion.last_synced_at){const stamp=new Date(notion.last_synced_at);if(!Number.isNaN(stamp.valueOf()))block.append(el("div","hint","last synced "+stamp.toLocaleString("en-GB",{dateStyle:"short",timeStyle:"short"})))}}
+if(data.guide_url){
+ const guide=$("guide");
+ guide.href=data.guide_url;
+ guide.hidden=false;
+}
+for(const year of [...new Set(data.citations.map(row=>row.year).filter(Boolean))].sort().reverse()){$("year").append(new Option(year,year))}
+$("search").addEventListener("input",event=>{state.query=event.target.value;render()});
+for(const key of ["year","availability","evidence","sort"])$(key).addEventListener("change",event=>{state[key]=event.target.value;render()});
+$("reset").addEventListener("click",()=>{Object.assign(state,{query:"",year:"",availability:"",evidence:"",sort:"newest"});$("search").value="";for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];render()});
+$("menu").addEventListener("click",()=>{$("rail").classList.toggle("show");$("menu").setAttribute("aria-expanded",String($("rail").classList.contains("show")))});
+function ai(searchMode=false){
+ const searching=searchMode===true||state.view==="searches";
+ const instructions=[
+   "Review the citation library at "+data.root+".",
+   "Read README.md and any maintainer instructions in the project checkout at "+data.project_root+".",
+   searching?"Run the search command and review candidate links and provider coverage.":"",
+   "Scan the inbox and verify publication identities and citation relationships against the actual reference pages.",
+   "Reuse existing record IDs. Use the documented apply command for reviewed additions and evidence upgrades, then validate and refresh the library.",
+   state.work?"Focus the review on citations to "+state.work+".":"",
+   notionURL?"If permitted, update the configured Notion overview after validation.":"",
+   "Report filed PDFs, verified changes and unresolved items."
+ ];
+ $("add-dialog").close();
+ $("search-dialog").close();
+ $("ai-text").value=instructions.filter(Boolean).join("\n");
+ $("copied").textContent="";
+ $("ai-dialog").showModal();
+}
+for(const id of ["ai","ai-rail","add-ai"])$(id).addEventListener("click",ai);
+$("intake-rail").addEventListener("click",()=>choose("inbox"));
+$("weekly").addEventListener("click",()=>choose("searches"));$("search-ai").addEventListener("click",()=>ai(true));
+$("add").addEventListener("click",()=>$("add-dialog").showModal());for(const node of document.querySelectorAll("[data-close]"))node.addEventListener("click",()=>node.closest("dialog").close());
+$("copy").addEventListener("click",async()=>{
+const box=$("ai-text");box.focus();box.select();let copied=false;
+try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(box.value);copied=true}}catch{}
+if(!copied){try{copied=document.execCommand("copy")}catch{}}
+$("copied").textContent=copied?"Copied":"The request is selected. Use your copy shortcut.";
+});
+$("export").addEventListener("click",()=>{const rows=filtered();const fields=["Citer_ID","Year","Title","Authors","DOI","Cited_Work_IDs","PDF_status","Local_paths"];const quote=value=>{
+ const raw=String(value??"");
+ const safe=/^[\s\uFEFF]*[=+@-]/.test(raw)||/^[\t\r\n]/.test(raw)?"'"+raw:raw;
+ return '"'+safe.replaceAll('"','""')+'"';
+};const csv=[fields,...rows.map(row=>[row.id,row.year,row.title,row.authors,row.doi,row.links.map(x=>x.work).join("; "),row.status,row.files.flatMap(x=>x.paths).join("; ")])].map(row=>row.map(quote).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=link("",url);a.download="citation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+document.addEventListener("keydown",event=>{if(event.key==="/"&&!$("search").hidden&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)&&!document.querySelector("dialog[open]")){event.preventDefault();$("search").focus()}});
+render();
+</script></body></html>
