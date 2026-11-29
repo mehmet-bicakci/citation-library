@@ -136,3 +136,9 @@ to run the offline search and intake tests:
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -B -m unittest discover -s helpers -p 'test_*.py'
 ```
+
+## linux workflow check
+
+github actions runs the offline suite and a full workflow check on ubuntu for pull requests and pushes to `main`. the workflow check uses public bibliographic samples from materials engineering, health sciences, and psycholinguistics. it serves fixed openalex responses and generated pdfs, so the check runs without provider accounts or live searches.
+
+it checks that the collector downloads each pdf, the review files it under the right work and year, and the workbook and chromium point to the exact evidence page. a repeat search must skip the filed pdfs and preserve the existing records. the [workflow file](.github/workflows/linux-workflow.yml) contains the commands for running the same check locally.
