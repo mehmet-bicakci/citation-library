@@ -241,13 +241,16 @@ class WorkflowTests(Fixture):
 
     def test_exact_pdf_bytes_reconcile_translated_title_and_wrong_index_year(self):
         store=self.store()
-        cid=store.add(paper(title="Translated test article",doi="",year="2021"),"P01","openalex",h.now())
+        source = "https://example.org/repository.pdf"
+        indexed = paper(title="Translated test article", doi="10.1234/journal", year="2021")
+        indexed["pdf_urls"] = [source]
+        cid = store.add(indexed, "P01", "openalex", h.now())
         digest=sha256(PDF).hexdigest()
-        self.tables["Citing Works"]["C0003"]={"Citer_ID":"C0003","Title":"Original test article","Authors":"Jane Smith","Year":"2025","DOI":""}
+        self.tables["Citing Works"]["C0003"]={"Citer_ID":"C0003","Title":"Original test article","Authors":"Jane Smith","Year":"2025","DOI":"10.1234/repository"}
         self.tables["Citation Links"]["L0003"]={"Citer_ID":"C0003","Cited_Work_ID":"P01"}
         path=self.root/"held.pdf";path.write_bytes(PDF)
         manifest={"files":[{"sha256":digest,"paths":["held.pdf"],"kind":"full_text","citer_id":"C0003"}]}
-        store.db.execute("INSERT INTO pdfs VALUES(?,?,?,?,?,?,?,?)",(cid,"https://example.org/pdf","https://example.org/pdf",h.now(),"duplicate","held.pdf",digest,""));store.db.commit()
+        store.db.execute("INSERT INTO pdfs VALUES(?,?,?,?,?,?,?,?)",(cid,source,source,h.now(),"downloaded","inbox/removed-after-filing.pdf",digest,""));store.db.commit()
         data=h.export(self.root,store,self.tables,manifest)
         row=data["candidates"][0]
         self.assertEqual(row["known_citer_id"],"C0003")
@@ -259,6 +262,22 @@ class WorkflowTests(Fixture):
         self.assertEqual(row["year"],"2021")
         self.assertEqual(row["matched_canonical_metadata"]["Title"],"Original test article")
         self.assertEqual(row["matched_canonical_metadata"]["Year"],"2025")
+        self.assertEqual(row["pdf_status"], "held_full_text")
+        self.assertEqual(row["pdf_path"], "held.pdf")
+
+        class NoDownload:
+            def remaining(self):
+                return 60
+
+            def pdf(self, url):
+                raise AssertionError(f"already filed repository PDF downloaded again: {url}")
+
+        fingerprints = h.load_sources(self.root)[2]
+        result = h.download_pdfs(
+            self.root, store, NoDownload(), {**self.config, "max_pdfs": 1},
+            self.tables, manifest, fingerprints,
+        )
+        self.assertEqual(result, (0, 0))
 
     def test_pdf_identity_requires_success_and_unique_catalogue_citer(self):
         receipt={"sha256":"abc","status":"error"}

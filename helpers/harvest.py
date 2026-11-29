@@ -495,8 +495,14 @@ def filename(paper):
 
 def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
     count=0;attempts=0;checked=0
-    knownhashes={entry["sha256"]:entry["paths"][0] for entry in manifest["files"]}
-    fullids={entry.get("citer_id") for entry in manifest["files"] if entry["kind"]=="full_text"}
+    knownhashes = {}
+    fullids = set()
+    for entry in manifest["files"]:
+        held = next((path for path in entry["paths"] if (root / path).is_file()), None)
+        if held:
+            knownhashes[entry["sha256"]] = held
+            if entry["kind"] == "full_text":
+                fullids.add(entry.get("citer_id"))
     for path in (root/"inbox").rglob("*.pdf"):
         knownhashes.setdefault(sha256(path.read_bytes()).hexdigest(),path.relative_to(root).as_posix())
     rows=store.db.execute("SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases)").fetchall()
@@ -511,8 +517,18 @@ def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
         targets={r[0] for r in store.db.execute("SELECT DISTINCT work_id FROM observations WHERE candidate_id=?",(row["id"],))}
         excluded={r[0] for r in store.db.execute("SELECT work_id FROM dispositions WHERE candidate_id=? AND status='excluded'",(row["id"],))}
         if targets and targets<=excluded:continue
-        good=store.db.execute("SELECT path FROM pdfs WHERE candidate_id=? AND status IN ('downloaded','duplicate','duplicate_text') ORDER BY checked DESC",(row["id"],)).fetchall()
-        if any((root/r["path"]).is_file() for r in good):continue
+        receipts = [
+            dict(receipt) for receipt in store.db.execute(
+                "SELECT path, sha256, status FROM pdfs WHERE candidate_id=? AND status IN (?,?,?)",
+                (row["id"], *HELD_RECEIPTS),
+            )
+        ]
+        if any((root / receipt["path"]).is_file() for receipt in receipts):
+            continue
+        # A search index may describe the journal article while its downloaded
+        # bytes identify the reviewed repository copy now held under pdfs/.
+        if not known and receipt_citer(receipts, manifest, tables) in fullids:
+            continue
         if not urls and not (email and row["doi"]):
             continue
         checked+=1

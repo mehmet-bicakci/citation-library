@@ -146,10 +146,16 @@ body.append(el("span","tag",status));
 const dates=[row.first_seen?"First found "+searchDate(row.first_seen):"",row.last_seen?"Last found "+searchDate(row.last_seen):""].filter(Boolean);if(dates.length)body.append(el("p","search-meta",dates.join(" · ")));
 const detail=el("details","details");detail.append(el("summary","","Search and PDF details"));const section=el("section");
 if(row.doi)section.append(el("p","","DOI "+row.doi));section.append(el("p","","Search result "+(row.id||"—")));
-section.append(el("p","",row.local_pdf?"PDF collected in the inbox. Check its identity and references before filing.":"PDF status: "+readable(row.pdf_status||"No local PDF collected")));
+const filedPdf = row.local_pdf && row.pdf_path.startsWith("pdfs/");
+if (filedPdf) {
+  const label = row.pdf_status === "held_full_text" ? "full-text pdf filed in the library." : "pdf filed in the library · " + readable(row.pdf_status);
+  section.append(el("p","",label));
+} else {
+  section.append(el("p","",row.local_pdf?"PDF collected in the inbox. Check its identity and references before filing.":"PDF status: "+readable(row.pdf_status||"No local PDF collected")));
+}
 const urls=new Set();for(const source of list(row.sources)){const url=searchSourceURL(source);if(url&&!urls.has(url)){urls.add(url);section.append(link(searchProvider(source)+" source",url,"file-link"))}}
 if(row.pdf_path)section.append(el("p","hint",row.pdf_path));detail.append(section);body.append(detail);article.append(body);
-const actions=el("div","actions");if(row.local_pdf)actions.append(link("Review PDF",fileURL(row.pdf_path),"open"));const source=safeURL(row.url)||(row.doi?safeURL("https://doi.org/"+row.doi):"");if(source)actions.append(link("Publisher / source",source,row.local_pdf?"secondary":"open"));
+const actions=el("div","actions");if(row.local_pdf)actions.append(link(filedPdf?"Open filed PDF":"Review PDF",fileURL(row.pdf_path),"open"));const source=safeURL(row.url)||(row.doi?safeURL("https://doi.org/"+row.doi):"");if(source)actions.append(link("Publisher / source",source,row.local_pdf?"secondary":"open"));
 if(row.known_citer_id){actions.append(button("View registered work","soft",()=>{Object.assign(state,{query:row.known_citer_id,year:"",availability:"",evidence:"",sort:"newest"});$("search").value=state.query;for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];choose("all")}))}article.append(actions);return article;
 }
 function renderSearches(){
