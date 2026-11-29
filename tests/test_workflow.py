@@ -1,0 +1,286 @@
+"""Exercise search through browser evidence using only public metadata and generated PDFs."""
+
+from dataclasses import dataclass
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.response import addinfourl
+
+from openpyxl import load_workbook
+from playwright.sync_api import sync_playwright
+from pypdf import PdfReader, PdfWriter
+
+from citation_library import PROJECT as ROOT
+from examples.prepare_demo import add_pdf_page
+import harvest
+
+
+@dataclass(frozen=True)
+class Work:
+    doi: str
+    title: str
+    first_author: str
+    year: int
+
+
+@dataclass(frozen=True)
+class Citation:
+    group: str
+    target: Work
+    citing: Work
+    surname: str
+    page: int
+    index_doi: str = ""
+
+
+# Public bibliographic metadata, shortened to first authors. The page numbers
+# match the earlier public examples. CI generates substitute PDFs in memory.
+CASES = (
+    Citation(
+        "f3dasm",
+        Work("10.21105/joss.06912",
+             "f3dasm: Framework for Data-Driven Design and Analysis of Structures and Materials",
+             "M. P. van der Schelling", 2024),
+        Work("10.48550/arxiv.2408.13843",
+             "Consistent machine learning for topology optimization with microstructure-dependent neural network material models",
+             "Harikrishnan Vijayakumaran", 2024),
+        "vijayakumaran", 32, index_doi="10.1016/j.jmps.2024.106015",
+    ),
+    Citation(
+        "walking and bone density",
+        Work("10.1371/journal.pone.0309936",
+             "Increased response of postmenopausal bone to interval walking training depends on baseline bone mineral density",
+             "Rizka Nugraheni Martyanti", 2024),
+        Work("10.3389/fendo.2025.1612739",
+             "The effect of non-pharmacological interventions on bone health among patients with low bone mass: a systematic review and meta-analysis",
+             "Xiaona Na", 2025),
+        "na", 17,
+    ),
+    Citation(
+        "language model structure",
+        Work("10.48550/arxiv.2411.16433", "Finding Structure in Language Models",
+             "Jaap Jumelet", 2024),
+        Work("10.52058/2786-4952-2026-4(62)-3697-3709",
+             "Актуалізація психолінгвістики в умовах цифрової трансформації суспільства та глобальних викликів",
+             "Лариса Калмикова", 2026),
+        "калмикова", 11,
+    ),
+)
+
+
+def fixture_pdf(case):
+    writer = PdfWriter()
+    writer.add_metadata({"/Title": case.citing.title, "/Author": case.citing.first_author})
+    for _ in range(1, case.page):
+        writer.add_blank_page(width=612, height=792)
+    add_pdf_page(writer, "sample references", [f"cited work: https://doi.org/{case.target.doi}"])
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
+def openalex_work(work, identifier, doi):
+    return {
+        "id": f"https://openalex.org/{identifier}",
+        "doi": f"https://doi.org/{doi}",
+        "title": work.title,
+        "publication_year": work.year,
+        "authorships": [{"author": {"display_name": work.first_author}}],
+    }
+
+
+class FixtureTransport:
+    """Serve only the expected OpenAlex and PDF responses at the HTTP boundary."""
+
+    def __init__(self, pdfs):
+        self.responses = {}
+        self.downloads = []
+        for number, (case, pdf) in enumerate(zip(CASES, pdfs), 1):
+            target = openalex_work(case.target, f"W{number}", case.target.doi)
+            citing = openalex_work(case.citing, f"W{100 + number}", case.index_doi or case.citing.doi)
+            pdf_path = f"/sample-{number}.pdf"
+            citing["best_oa_location"] = {"is_oa": True, "pdf_url": f"https://example.org{pdf_path}"}
+            self.responses["api.openalex.org", f"/works/https://doi.org/{case.target.doi}", ""] = (
+                json.dumps(target).encode()
+            )
+            self.responses["api.openalex.org", "/works", f"cites:W{number}"] = (
+                json.dumps({"results": [citing], "meta": {"count": 1}}).encode()
+            )
+            self.responses["example.org", pdf_path, ""] = pdf
+
+    def open(self, request, timeout):
+        url = urlsplit(request.full_url)
+        query = parse_qs(url.query)
+        key = (url.hostname, unquote(url.path), query.get("filter", [""])[0])
+        if key not in self.responses:
+            raise AssertionError(f"unexpected fixture request to {url.hostname}{url.path}")
+        content = self.responses[key]
+        if url.hostname == "example.org":
+            self.downloads.append(url.path)
+        return addinfourl(io.BytesIO(content), {"Content-Length": str(len(content))}, request.full_url)
+
+    @staticmethod
+    def resolve(host, port):
+        if host != "example.org":
+            raise AssertionError(f"unexpected pdf hostname: {host}")
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("1.1.1.1", port))]
+
+
+def rows(workbook, name):
+    columns, *values = workbook[name].values
+    return [dict(zip(columns, row)) for row in values if row[0]]
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class WorkflowTest(unittest.TestCase):
+    def cli(self, library, *args):
+        result = subprocess.run(
+            [sys.executable, "-B", "citation_library.py", "--library", str(library), *map(str, args)],
+            cwd=ROOT, text=True, capture_output=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
+
+    def search(self, library, transport):
+        with (
+            patch.object(harvest, "build_opener", return_value=transport),
+            patch.object(harvest.socket, "getaddrinfo", side_effect=transport.resolve),
+            patch.dict(os.environ, {"OPENALEX_API_KEY": "", "UNPAYWALL_EMAIL": ""}),
+        ):
+            self.assertEqual(harvest.main(["--root", str(library), "--sources", "openalex"]), 0)
+        return read_json(library / "catalog/search_results.json")
+
+    def test_search_file_evidence_and_repeat(self):
+        with TemporaryDirectory(prefix="citation-workflow-") as folder:
+            library = Path(folder) / "sample library"
+            self.cli(library, "init", library)
+            config_path = library / "catalog/search_config.json"
+            config = read_json(config_path)
+            config_path.write_text(json.dumps({**config, "request_interval": 0}), encoding="utf-8")
+            for case in CASES:
+                target = case.target
+                self.cli(library, "add-work", "--doi", target.doi, "--title", target.title,
+                         "--authors", target.first_author, "--year", target.year, "--folder", case.group)
+
+            pdfs = [fixture_pdf(case) for case in CASES]
+            transport = FixtureTransport(pdfs)
+            workbook_path = library / "citation_tracker.xlsx"
+            empty = workbook_path.read_bytes()
+            first = self.search(library, transport)
+            self.assertEqual(workbook_path.read_bytes(), empty)
+            self.assertEqual(first["latest_run"]["summary"]["pdfs_downloaded"], len(CASES))
+            self.assertEqual(len(first["candidates"]), len(CASES))
+            matches = {row["doi"]: row for row in first["candidates"]}
+            settled = time.time() - 60
+            for path in (library / "inbox/automatic").glob("*.pdf"):
+                os.utime(path, (settled, settled))
+            self.assertEqual(json.loads(self.cli(library, "scan"))["ready"], len(CASES))
+            intake = read_json(library / "catalog/intake.json")
+            by_path = {item["paths"][0]: item for item in intake["items"]}
+
+            for number, (case, expected) in enumerate(zip(CASES, pdfs), 1):
+                work_id = f"W{number:04}"
+                candidate = matches[case.index_doi or case.citing.doi]
+                self.assertEqual(candidate["work_ids"], [work_id])
+                self.assertEqual(candidate["pdf_status"], "downloaded")
+                relative = candidate["pdf_path"]
+                path = library / relative
+                self.assertEqual(path.parent, library / "inbox/automatic")
+                self.assertEqual(path.read_bytes(), expected)
+                self.assertIn(case.target.doi, PdfReader(path).pages[case.page - 1].extract_text())
+                self.assertTrue(any(
+                    hint["work_id"] == work_id and case.page in hint["pdf_pages"]
+                    for hint in by_path[relative]["target_hints"]
+                ))
+                review = Path(folder) / "review.json"
+                review.write_text(json.dumps({
+                    "pdf": relative, "title": case.citing.title, "authors": case.citing.first_author,
+                    "doi": case.citing.doi, "year": case.citing.year, "surname": case.surname,
+                    "kind": "full_text", "verification": "Institution verified",
+                    "links": [{"work_id": work_id, "page": case.page}],
+                }), encoding="utf-8")
+                self.cli(library, "apply", review)
+                self.assertFalse(path.exists(), f"filed pdf still in inbox: {relative}")
+
+            self.cli(library, "validate")
+            before = workbook_path.read_bytes()
+            downloads = transport.downloads.copy()
+            repeat = self.search(library, transport)
+            summary = repeat["latest_run"]["summary"]
+            self.assertEqual(summary["source_observations"], len(CASES))
+            self.assertEqual(summary["pdfs_downloaded"], 0)
+            self.assertEqual(transport.downloads, downloads)
+            self.assertEqual(summary["new_candidates"], 0)
+            self.assertEqual(len(repeat["candidates"]), len(CASES))
+            self.assertEqual(workbook_path.read_bytes(), before)
+            self.assertEqual(list((library / "inbox").rglob("*.pdf")), [])
+            for candidate in repeat["candidates"]:
+                self.assertEqual(candidate["review_status"], "already_registered")
+                self.assertEqual(candidate["pdf_status"], "held_full_text")
+            self.cli(library, "reconcile")
+            self.check_evidence(library, workbook_path, pdfs)
+
+    def check_evidence(self, library, workbook_path, pdfs):
+        workbook = load_workbook(workbook_path, read_only=True)
+        try:
+            citations = {row["Citer_ID"]: row for row in rows(workbook, "Citing Works")}
+            self.assertEqual(len(citations), len(CASES))
+            links = {row["Cited_Work_ID"]: row for row in rows(workbook, "Citation Links")}
+            evidence = {row["Evidence_ID"]: row for row in rows(workbook, "Evidence")}
+            self.assertEqual(len(links), len(CASES))
+            self.assertEqual(len(evidence), len(CASES))
+        finally:
+            workbook.close()
+        self.assertEqual(len(list((library / "pdfs").rglob("*.pdf"))), len(CASES))
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for number, (case, expected) in enumerate(zip(CASES, pdfs), 1):
+                with self.subTest(group=case.group):
+                    link = links[f"W{number:04}"]
+                    citer = citations[link["Citer_ID"]]
+                    self.assertEqual(citer["DOI"], case.citing.doi)
+                    self.assertEqual(citer["Title"], case.citing.title)
+                    proof = evidence[link["Primary_Evidence_ID"]]
+                    self.assertEqual(proof["Link_ID"], link["Link_ID"])
+                    self.assertEqual(proof["Locator"], f"pdf page {case.page}")
+                    url = urlsplit(proof["Source_URL"])
+                    path = library / unquote(url.path)
+                    self.assertEqual(url.fragment, f"page={case.page}")
+                    self.assertEqual(path.parent, library / "pdfs" / f"w{number:04} {case.group}" / str(case.citing.year))
+                    self.assertTrue(path.name.startswith(f"{case.citing.year} - {case.surname} - "))
+                    self.assertEqual(path.name, path.name.lower())
+                    self.assertEqual(path.read_bytes(), expected)
+
+                    page = browser.new_page()
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.goto((library / "Library.html").as_uri())
+                    article = page.locator(f"article.record[data-id={link['Citer_ID']}]")
+                    self.assertEqual(page.locator("article.record").count(), len(CASES))
+                    article.locator("details summary").click()
+                    visible_evidence = article.locator(".evidence")
+                    self.assertIn(proof["Locator"], visible_evidence.inner_text())
+                    source = visible_evidence.get_by_role("link", name="Open source", exact=True)
+                    actual = urlsplit(source.evaluate("element => element.href"))
+                    self.assertEqual(actual.scheme, "file")
+                    self.assertEqual(Path(unquote(actual.path)), path)
+                    self.assertEqual(actual.fragment, url.fragment)
+                    with page.expect_download() as download:
+                        source.click()
+                    self.assertEqual(download.value.path().read_bytes(), expected)
+                    self.assertEqual(errors, [])
+                    page.close()
+            browser.close()
