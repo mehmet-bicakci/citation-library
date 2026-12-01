@@ -24,6 +24,7 @@ PROJECT = Path(__file__).resolve().parent
 HELPERS = PROJECT / "helpers"
 sys.path.insert(0, str(HELPERS))
 from intake import digest, install_plan, relative_target, safe_inbox_file
+from library_paths import external_library
 from validate_citation_tracker import TABLES, TIERS, normalize_doi
 
 BOOK = "citation_tracker.xlsx"
@@ -51,6 +52,8 @@ HEADERS = {
 DATE_FIELDS = {"Checked_On", "First_Seen", "Last_Checked", "Last_Reviewed", "Checked"}
 DIRECT = {"Publisher verified", "Institution verified"}
 REVIEW_TIERS = DIRECT | {"Excerpt only"}
+TIER_STRENGTH = {"Index only": 0, "Excerpt only": 1, "Cross-indexed": 2,
+                 "Institution verified": 3, "Publisher verified": 3}
 
 
 def write_json(path, data):
@@ -146,6 +149,7 @@ def baseline(root):
 
 
 def run_helper(root, name, *args):
+    root = external_library(root)
     return subprocess.run([sys.executable, "-B", str(HELPERS / f"{name}.py"), "--root", str(root), *args]).returncode
 
 
@@ -155,8 +159,7 @@ def refresh(root):
 
 
 def init(root):
-    if root.is_relative_to(PROJECT):
-        raise ValueError("choose a library folder outside the source checkout")
+    root = external_library(root)
     root.mkdir(parents=True)
     for folder in ("catalog", "inbox", "pdfs", "sources"):
         (root / folder).mkdir()
@@ -365,29 +368,46 @@ def apply_review(root, review_path):
     already = set(prior[0]["paths"]) if prior else set()
     files = [(pdf, target) for target in destinations.values() if target not in already]
     evidence_rows = table_rows(book, "Evidence")
-    created = upgraded = 0
+    created = upgraded = refreshed = 0
     for work, (page, notes, overlap) in links.items():
         match = existing_links.get(work)
-        if match and (match[2]["Verification"] in DIRECT or match[2]["Verification"] == tier):
-            continue
         link_id, row = match[:2] if match else (next_id(link_rows, "L"), None)
-        evidence_id = next_id(evidence_rows, "E")
-        if match:
-            upgraded += 1
-        else:
+        proof = {
+            "Link_ID": link_id, "Source_Type": "local pdf",
+            "Source_URL": quote(destinations[work], safe="/") + f"#page={page}",
+            "Locator": f"pdf page {page}", "Evidence_Tier": tier, "Evidence_Notes": notes,
+        }
+        # Reinspection of identical proof must not multiply evidence rows.
+        same_proof = None
+        for identifier, evidence_row in evidence_rows.items():
+            previous_proof = entry(book, "Evidence", evidence_row)
+            if all(previous_proof.get(key, "") == value for key, value in proof.items()):
+                same_proof = identifier
+                break
+        evidence_id = same_proof or next_id(evidence_rows, "E")
+        if not same_proof:
+            evidence_rows[evidence_id] = write_row(book, "Evidence", {
+                "Evidence_ID": evidence_id, **proof, "Checked_On": day,
+            })
+        previous = match[2] if match else None
+        weaker = previous and TIER_STRENGTH[tier] < TIER_STRENGTH[previous["Verification"]]
+        stronger = previous and TIER_STRENGTH[tier] > TIER_STRENGTH[previous["Verification"]]
+        if not previous:
             created += 1
+        elif stronger:
+            upgraded += 1
+        elif not same_proof or (not weaker and previous["Primary_Evidence_ID"] != evidence_id):
+            refreshed += 1
+        if weaker:
+            # Keep the stronger primary proof and its verification date intact.
+            continue
         link_rows[link_id] = write_row(book, "Citation Links", {
             "Link_ID": link_id, "Citer_ID": citer, "Cited_Work_ID": work, "Verification": tier,
-            "Author_Overlap": overlap or (match[2]["Author_Overlap"] if match else ""),
-            "Primary_Evidence_ID": evidence_id, "First_Seen": match[2]["First_Seen"] or day if match else day,
+            "Author_Overlap": overlap or (previous["Author_Overlap"] if previous else ""),
+            "Primary_Evidence_ID": evidence_id,
+            "First_Seen": previous["First_Seen"] or day if previous else day,
             "Last_Checked": day, "Provenance_Label": "reviewed pdf",
         }, row)
-        evidence_rows[evidence_id] = write_row(book, "Evidence", {
-            "Evidence_ID": evidence_id, "Link_ID": link_id, "Source_Type": "local pdf",
-            "Source_URL": quote(destinations[work], safe="/") + f"#page={page}",
-            "Locator": f"pdf page {page}", "Checked_On": day,
-            "Evidence_Tier": tier, "Evidence_Notes": notes,
-        })
     record = {
         "citer_id": citer, "kind": kind, "year": year, "surname": surname, "title": title,
         "sha256": pdf_hash, "paths": sorted(destinations.values()), "notes": "",
@@ -404,7 +424,8 @@ def apply_review(root, review_path):
         "Download status": "Downloaded - verified PDF" if kind == "full_text" else "PDF excerpt",
         "Checked": day,
     }, retrieval.get(citer))
-    update = f"{citer}: {created} new links, {upgraded} verification upgrades"
+    update = (f"{citer}: {created} new links, {upgraded} verification upgrades, "
+              f"{refreshed} evidence refreshes")
     write_row(book, "Check Log", {
         "Run_ID": next_id(table_rows(book, "Check Log"), "R"), "Checked_On": day,
         "Source": "pdf inbox intake", "Scope": relative_pdf, "Records_Examined": 1,
@@ -418,7 +439,7 @@ def apply_review(root, review_path):
             raise ValueError("the inbox PDF changed while it was being read")
         install(root, book, catalogue, before, {
             "date": date, "event": "pdf inbox intake", "citer_id": citer, "source_sha256": pdf_hash,
-            "new_links": created, "verification_upgrades": upgraded,
+            "new_links": created, "verification_upgrades": upgraded, "evidence_refreshes": refreshed,
         }, [(staged_pdf, target) for _, target in files],
             [{"path": relative_pdf, "sha256": pdf_hash}])
     if (root / "catalog/search.sqlite3").exists() and run_helper(root, "harvest", "--reconcile"):
@@ -448,6 +469,8 @@ def main():
     args = parser.parse_args()
     root = args.library.expanduser().resolve()
     try:
+        if args.command != "init":
+            root = external_library(root)
         if args.command == "init":
             init(args.folder.expanduser().resolve())
         elif not (root / BOOK).is_file():

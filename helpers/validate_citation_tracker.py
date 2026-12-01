@@ -9,6 +9,7 @@ import sys
 import unicodedata
 from collections import Counter
 from pathlib import Path, PurePosixPath
+from library_paths import external_library
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
@@ -454,6 +455,8 @@ def main():
     file_counts = None
     errors = []
     try:
+        root = external_library(root)
+        external_library(workbook.resolve().parent)
         with ZipFile(workbook) as archive:
             book = Workbook(archive)
             records = {name: book.records(name, errors) for name in TABLES}

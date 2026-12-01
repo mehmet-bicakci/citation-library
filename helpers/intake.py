@@ -10,6 +10,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from library_paths import external_library
 import re
 import shutil
 import stat
@@ -89,6 +90,10 @@ def load_sources(root):
 def scan_lock(root):
     # Share the collector's existing lock so downloads cannot race an inbox scan.
     import fcntl
+    try:
+        root = external_library(root)
+    except ValueError as error:
+        raise IntakeError(str(error)) from error
     path = root / "catalog/search.lock"
     if path.is_symlink():
         raise IntakeError("the search lock must be a regular local file")
@@ -648,10 +653,12 @@ def main():
     args = parser.parse_args()
     try:
         if args.inspect:
+            external_library(args.inspect.resolve().parent)
             ensure_pdf_runtime()
             payload = json.load(sys.stdin)
             result = inspect_pdf(args.inspect, payload["tables"], payload["manifest"], payload["sha256"])
             print(json.dumps(result, ensure_ascii=False)); return 0
+        args.root = external_library(args.root)
         if args.min_age < 0:
             raise IntakeError("minimum stable file age cannot be negative")
         if sum(bool(value) for value in (args.scan, args.review, args.install_plan, args.recover)) > 1:

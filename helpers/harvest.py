@@ -16,6 +16,7 @@ import io
 import json
 import os
 from pathlib import Path
+from library_paths import external_library
 import re
 import socket
 import sqlite3
@@ -352,6 +353,7 @@ CREATE TABLE IF NOT EXISTS aliases(old_id INTEGER PRIMARY KEY,new_id INTEGER NOT
 
 
 def load_sources(root):
+    root=external_library(root)
     workbook=root/"citation_tracker.xlsx"; manifest_path=root/"catalog/pdf_files.json"
     digest=sha256(workbook.read_bytes()).hexdigest(); manifest_digest=sha256(manifest_path.read_bytes()).hexdigest()
     try:
@@ -377,6 +379,7 @@ def check_sources(root,fingerprints):
 def run_lock(root):
     # flock is released by the OS after crashes; the visible lock file has no stale-PID trap.
     import fcntl
+    root=external_library(root)
     path=root/"catalog/search.lock"; path.parent.mkdir(parents=True,exist_ok=True)
     with path.open("a+") as stream:
         try:fcntl.flock(stream.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -806,6 +809,7 @@ def main(argv=None):
     parser.add_argument("--reason",default="")
     args=parser.parse_args(argv);root=args.root.resolve()
     try:
+        root=external_library(root)
         if args.status:
             path=root/"catalog/search_results.json"
             print(json.dumps(json.loads(path.read_text())["latest_run"] if path.exists() else {"status":"not_run"},ensure_ascii=False,indent=2));return 0

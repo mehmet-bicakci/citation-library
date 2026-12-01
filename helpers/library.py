@@ -7,6 +7,7 @@ from hashlib import sha256
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
+from library_paths import external_library
 import json
 import os
 import subprocess
@@ -350,6 +351,7 @@ def library_data(root):
 
 
 def refresh(root):
+    root = external_library(root)
     before = sha256((root / "citation_tracker.xlsx").read_bytes()).hexdigest()
     manifest_before = sha256((root / "catalog/pdf_files.json").read_bytes()).hexdigest()
     search_path = root / "catalog/search_results.json"

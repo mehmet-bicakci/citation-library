@@ -132,8 +132,10 @@ class ScanTests(Fixture):
     def test_symlink_pdf_is_not_read(self):
         outside = Path(self.temporary.name)/"outside.pdf"; outside.write_bytes(pdf_bytes())
         (self.root/"inbox/linked.pdf").symlink_to(outside)
-        self.assertEqual(self.scan()["needs_review"], 1)
-        self.assertEqual(self.state()["items"][0]["sha256"], "")
+        with self.assertRaisesRegex(i.IntakeError, "symlink"):
+            self.scan()
+        self.assertFalse((self.root / "catalog/intake.json").exists())
+        self.assertTrue(outside.is_file())
 
     def test_queue_symlink_is_rejected(self):
         outside = Path(self.temporary.name)/"other.json"; outside.write_text("{}")

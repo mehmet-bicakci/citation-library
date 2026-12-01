@@ -78,7 +78,7 @@ use this example as a template. set `pdf` to the path relative to your library f
 
 optional fields include `doi`, `source_url`, and `venue`, and each link can include `notes` and `overlap`. use `kind: "excerpt"` when you have only part of the publication and choose the verification grade the evidence supports. available grades are `Publisher verified`, `Institution verified`, and `Excerpt only`. add a link for each work you verified in that pdf.
 
-applying a review files the pdf under each cited work and publication year, updates the workbook and catalogue, and records the reference page. the installer checks the resulting library before removing the inbox original.
+applying a review files the pdf under each cited work and publication year, updates the workbook and catalogue, and records the reference page. the installer checks the resulting library before removing the inbox original. when the citation is already verified, a distinct local reference or corrected page can refresh its evidence without adding a citation link. weaker evidence does not replace stronger proof, and applying identical evidence again does not duplicate it.
 
 ## search access and imports
 
@@ -126,6 +126,12 @@ for a search with no pdf downloads or an import of a citing export for a particu
 
 use the collector's `--status` to see the latest run and `--help` for other options. the main command's `reconcile` matches already collected candidates against updated records and refreshes the browser view.
 
+## development and personal libraries
+
+this repository develops the reusable application. keep your actual library outside the checkout; its citation data and settings stay local. operational commands enforce that boundary.
+
+useful improvements from a personal installation can be contributed as general code changes. reproduce them with fictional or public examples and review the public diff before pushing. the [maintainer guide](docs/maintainers.md) explains how to carry improvements forward while keeping the two products separate.
+
 ## weekly maintenance
 
 keep the library folder outside this checkout so your workbook, papers, source exports, and settings stay out of git. the workbook is the master copy and the browser is a generated view. the [weekly review guide](docs/weekly-review.md) covers assistant scheduling, unresolved pdfs, recovery, and an optional notion overview.
@@ -135,6 +141,8 @@ to run the offline search and intake tests:
 ```sh
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -B -m unittest discover -s helpers -p 'test_*.py'
+.venv/bin/python -m playwright install --only-shell chromium
+.venv/bin/python -B -m unittest discover -s tests -p 'test_*.py'
 ```
 
 ## linux workflow check
