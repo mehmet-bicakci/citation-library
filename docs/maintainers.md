@@ -20,6 +20,8 @@ a researcher's citation review searches and files papers in that researcher's li
 
 a library should remain outside the repository even when an assistant prepares it. the application and direct helpers reject operational data roots inside the checkout. the git ignore list is an additional convenience, not permission to put private data in the repository. runtime symbolic links inside the workbook, catalogue, inbox, pdfs, sources or generated view are rejected before writes. a library-root link may resolve to a real folder outside the checkout; immutable pdf hardlinks remain supported.
 
+keep the sqlite search store, its journal files and its lock as ordinary files with a single link. sqlite and the lock writer update them in place. validation checks app-generated page targets against the filed pdf and checks the standard `pdf page n` locator against its link.
+
 ## verify a contribution
 
 from the checkout, after installing the requirements:

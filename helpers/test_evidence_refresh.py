@@ -11,9 +11,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import citation_library as cli
+import validate_citation_tracker as validator
 from examples.prepare_demo import CITING_AUTHOR, CITING_TITLE, write_sample
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import to_excel
@@ -126,6 +128,40 @@ class EvidenceRefreshTest(unittest.TestCase):
         self.assertEqual(after["Citation Links"]["L0001"]["Primary_Evidence_ID"], "E0002")
         self.assertEqual(after["Evidence"]["E0002"]["Locator"], "pdf page 2")
         self.assertIn("1 evidence refreshes", output)
+
+    def test_validation_checks_local_pdf_page_targets(self):
+        self.apply()
+        errors = []
+        with ZipFile(self.root / cli.BOOK) as archive:
+            book = validator.Workbook(archive)
+            records = {name: book.records(name, errors) for name in validator.TABLES}
+        self.assertEqual(errors, [])
+        proof = records["Evidence"]["E0001"]
+        pdf_url = proof["Source_URL"]
+        for fragment, locator, expected in (
+            ("page=2", "pdf page 2", ""),
+            ("page=2&zoom=125", "pdf page 2", ""),
+            ("page=99", "pdf page 99", "has 2 pages"),
+            ("", "pdf page 2", "positive #page="),
+            ("page=0", "pdf page 0", "positive #page="),
+            ("page=bad", "pdf page 2", "positive #page="),
+            ("page=1&page=2", "pdf page 2", "positive #page="),
+            ("page=2", "pdf page 1", "differs from"),
+        ):
+            with self.subTest(fragment=fragment, locator=locator):
+                proof["Source_URL"] = pdf_url.split("#")[0] + ("#" + fragment if fragment else "")
+                proof["Locator"] = locator
+                errors = []
+                validator.check_pdf_files(self.root, records, errors)
+                if expected:
+                    self.assertTrue(any("E0001" in error and expected in error for error in errors), errors)
+                else:
+                    self.assertEqual(errors, [])
+        proof.update(Source_URL="https://example.org/citing-paper#reference-1",
+                     Source_Type="fictional publisher references", Locator="reference 1")
+        errors = []
+        validator.check_pdf_files(self.root, records, errors)
+        self.assertEqual(errors, [])
 
     def test_weaker_local_evidence_preserves_direct_primary_and_date(self):
         self.seed_web_evidence()

@@ -1,9 +1,13 @@
 """Keep application data outside the reusable source checkout."""
 import os
 from pathlib import Path
+from stat import S_ISREG
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_PATHS = ("citation_tracker.xlsx", "Library.html", "catalog", "inbox", "pdfs", "sources")
+IN_PLACE_CATALOGUE_FILES = (
+    "search.lock", "search.sqlite3", "search.sqlite3-journal", "search.sqlite3-wal", "search.sqlite3-shm",
+)
 
 
 def _inside_checkout(path):
@@ -39,6 +43,15 @@ def _check_runtime_entries(root):
             for directory, folders, files in os.walk(path, followlinks=False, onerror=cannot_inspect):
                 for child in (*folders, *files):
                     reject_symlink(Path(directory) / child)
+
+    for name in IN_PLACE_CATALOGUE_FILES:
+        relative = Path("catalog") / name
+        try:
+            metadata = (root / relative).lstat()
+        except FileNotFoundError:
+            continue
+        if S_ISREG(metadata.st_mode) and metadata.st_nlink > 1:
+            raise ValueError(f"mutable search file must not be a hardlink: {relative}")
 
 
 def external_library(root):

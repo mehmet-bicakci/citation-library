@@ -117,6 +117,24 @@ class CheckoutBoundaryTest(unittest.TestCase):
         self.assertEqual(library_paths.external_library(alias), library_root)
         self.assertTrue(source.samefile(held))
 
+    def test_mutable_catalogue_hardlinks_are_rejected_before_search_writes(self):
+        library_root = self.root / "hardlink-library"
+        (library_root / "catalog").mkdir(parents=True)
+        original = self.project / "synthetic-control"
+        original.write_bytes(b"fictional control bytes")
+        for name in ("search.lock", "search.sqlite3", "search.sqlite3-journal",
+                     "search.sqlite3-wal", "search.sqlite3-shm"):
+            with self.subTest(name=name):
+                linked = library_root / "catalog" / name
+                linked.hardlink_to(original)
+                try:
+                    with self.assertRaisesRegex(ValueError, "hardlink"):
+                        with harvest.run_lock(library_root):
+                            self.fail("the writer acquired a lock with a mutable hardlink")
+                    self.assertEqual(original.read_bytes(), b"fictional control bytes")
+                finally:
+                    linked.unlink()
+
     def test_every_operational_cli_command_rejects_before_dispatch(self):
         commands = [
             ["open"], ["scan"], ["search"], ["validate"], ["reconcile"], ["recover"],

@@ -10,9 +10,11 @@ import unicodedata
 from collections import Counter
 from pathlib import Path, PurePosixPath
 from library_paths import external_library
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -256,6 +258,8 @@ PDF_STATUS_BY_KIND = {
     "screenshot": (1, "Citation screenshot"),
 }
 PDF_NAME = re.compile(r"(?:[12][0-9]{3}|Undated) - [^/]+ - [^/]+\.pdf", re.IGNORECASE)
+PDF_PAGE_NUMBER = re.compile(r"[1-9][0-9]*")
+PDF_PAGE_LOCATOR = re.compile(r"pdf page ([1-9][0-9]*)", re.IGNORECASE)
 
 
 def check_pdf_files(root, records, errors, dashboard=None):
@@ -291,6 +295,7 @@ def check_pdf_files(root, records, errors, dashboard=None):
         targets.setdefault(link["Citer_ID"], set()).add(link["Cited_Work_ID"])
     listed_paths = set()
     file_entries = {}
+    verified_paths = set()
     hashes = set()
     by_citer = {}
     kinds_by_citer = {}
@@ -339,6 +344,8 @@ def check_pdf_files(root, records, errors, dashboard=None):
                 errors.append(f"PDF file is missing ({relative}).")
             elif hashlib.sha256(actual.read_bytes()).hexdigest() != digest:
                 errors.append(f"The PDF content differs from its catalogue hash ({relative}).")
+            else:
+                verified_paths.add(relative)
             if not PDF_NAME.fullmatch(path.name):
                 errors.append(f"PDF filename needs year - author surname - title.pdf ({relative}).")
             if path.name != unicodedata.normalize("NFC", path.name.lower()):
@@ -374,11 +381,13 @@ def check_pdf_files(root, records, errors, dashboard=None):
     }
     for unlisted in sorted(actual_paths - listed_paths):
         errors.append(f"PDF is absent from the catalogue ({unlisted}).")
+    page_counts = {}
     for evidence_id, support in records["Evidence"].items():
         url = support["Source_URL"]
         if not url.startswith("pdfs/"):
             continue
-        relative = unquote(urlsplit(url).path)
+        source = urlsplit(url)
+        relative = unquote(source.path)
         entry = file_entries.get(relative)
         if entry is None:
             errors.append(f"{evidence_id} refers to a local PDF absent from the catalogue ({relative}).")
@@ -392,6 +401,28 @@ def check_pdf_files(root, records, errors, dashboard=None):
         group = reverse_groups.get(parts[1]) if len(parts) == 4 else None
         if group != link["Cited_Work_ID"]:
             errors.append(f"{evidence_id} local PDF is filed under a different cited work ({relative}).")
+        if support.get("Source_Type", "").casefold() != "local pdf" or relative not in verified_paths:
+            continue
+        page_targets = parse_qs(source.fragment, keep_blank_values=True).get("page", [])
+        if len(page_targets) != 1 or not PDF_PAGE_NUMBER.fullmatch(page_targets[0]):
+            errors.append(f"{evidence_id} local PDF evidence needs a positive #page= target.")
+            continue
+        page = int(page_targets[0])
+        locator = PDF_PAGE_LOCATOR.fullmatch(support.get("Locator", ""))
+        if locator and int(locator[1]) != page:
+            errors.append(f"{evidence_id} evidence page target {page} differs from its locator ({support['Locator']}).")
+        digest = entry["sha256"]
+        if digest not in page_counts:
+            try:
+                with (root / relative).open("rb") as stream:
+                    page_counts[digest] = len(PdfReader(stream).pages)
+            except (OSError, PdfReadError, ValueError):
+                page_counts[digest] = None
+        count = page_counts[digest]
+        if count is None:
+            errors.append(f"{evidence_id} PDF page target cannot be checked because the file is unreadable ({relative}).")
+        elif page > count:
+            errors.append(f"{evidence_id} points to PDF page {page}, but the file has {count} pages ({relative}).")
     for citer_id, row in records["PDF Retrieval"].items():
         field = row.get("Local file / planned filename", row.get("Suggested filename", ""))
         recorded = {line.strip() for line in field.splitlines() if line.strip()}
