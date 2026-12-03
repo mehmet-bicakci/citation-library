@@ -2,6 +2,10 @@
 
 this checkout contains reusable software, documentation and tests. user libraries are separate data folders outside the checkout. this is not a maintainer's active personal citation collection.
 
+## on-demand development review
+
+“improve the public citation library” starts the same review as a scheduled development pass. read [the maintainer guide](docs/maintainers.md), check the current branch, open issues and actual workflow results, and consider both incoming proposals and independent user needs. reproduce the highest-impact justified change, implement and verify it, then report the decision and remaining risk. respect the publication boundaries below.
+
 ## boundaries
 
 - never commit or use someone's private workbook, pdfs, inbox, catalogue, source exports, search database, evidence, receipts, settings, contact details, notion identifiers or personal filesystem paths.
