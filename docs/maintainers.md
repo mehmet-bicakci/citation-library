@@ -2,6 +2,16 @@
 
 the public repository and a researcher's personal library have different responsibilities. this repository owns the mechanism. a separate local library owns its publications, citing works, reference evidence, papers and provider settings. development changes do not merge those stores.
 
+## run a development review
+
+use this prompt for a manual or scheduled review:
+
+> improve the public citation library. check recent changes, open issues, actual ci results and outstanding proposals. choose work by user impact and reproducibility. test the change with an isolated example, inspect the complete diff and report the result, limits and next check. follow the checkout’s agent instructions before publishing anything.
+
+evaluate product needs independently of requests from individual installations. prioritize evidence integrity and recovery, then reliable discovery under partial coverage, then first-use and everyday usability. for a browser improvement, exercise a keyboard or narrow-screen workflow and compare the result on the same synthetic collection. when a provider check fails, distinguish an outage from a reproducible application defect.
+
+record each material proposal in the existing development record with its trigger, expected behavior, reproduction, decision (adopted, deferred or inapplicable), verification and next check. for a change useful to other installations, return a short description of the behavior, public commit and test case. the receiving maintainer checks compatibility and records a separate decision before local adoption. never deploy changes to another installation as part of this review.
+
 ## bring forward a useful improvement
 
 1. describe the behavior in general terms: the trigger, observed problem and intended result. omit personal publication details, local paths and configuration.

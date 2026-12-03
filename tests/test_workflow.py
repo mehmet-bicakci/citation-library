@@ -162,6 +162,36 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(harvest.main(["--root", str(library), "--sources", "openalex"]), 0)
         return read_json(library / "catalog/search_results.json")
 
+    def test_browser_review_scope_and_order(self):
+        with TemporaryDirectory(prefix="citation-prompts-") as folder, sync_playwright() as playwright:
+            library = Path(folder) / "sample library"
+            self.cli(library, "init", library)
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.goto((library / "Library.html").as_uri())
+
+            def request(button):
+                page.locator(button).click()
+                prompt = page.locator("#ai-text").input_value()
+                page.locator("#ai-dialog [data-close]").click()
+                return prompt
+
+            page.locator("#weekly").click()
+            prompt = request("#ai")
+            steps = ["Scan the inbox first", "Run the search command", "Rescan the inbox",
+                     "Validate the library", "reconcile any saved search results"]
+            offsets = [prompt.index(step) for step in steps]
+            self.assertEqual(offsets, sorted(offsets))
+            self.assertIn("even if coverage was partial", prompt)
+
+            # An explicit inbox review must stay local even from the search view.
+            page.locator("#add").click()
+            local = request("#add-ai")
+            self.assertIn("Scan the inbox first", local)
+            self.assertIn("Do not start a provider search", local)
+            self.assertNotIn("Run the search command", local)
+            browser.close()
+
     def test_search_file_evidence_and_repeat(self):
         with TemporaryDirectory(prefix="citation-workflow-") as folder:
             library = Path(folder) / "sample library"
