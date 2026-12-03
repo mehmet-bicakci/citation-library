@@ -34,6 +34,7 @@ jobs:
       - name: run offline suite
         run: python -B -m unittest discover -s helpers -p 'test_*.py' -v
       - name: install headless chromium
-        run: python -m playwright install --with-deps --only-shell chromium
+        # the hosted ubuntu image already provides the browser's system libraries.
+        run: python -m playwright install --only-shell chromium
       - name: check search, filing, and evidence links
         run: python -B -m unittest discover -s tests -p 'test_*.py' -v

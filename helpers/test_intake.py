@@ -189,6 +189,90 @@ class InstallTests(Fixture):
         with self.assertRaises(i.IntakeError): i.install_plan(self.root, path, lambda root: "ok")
         self.assertTrue(original.exists()); self.assertEqual((self.root/"citation_tracker.xlsx").read_bytes(), b"external edit")
 
+    def test_install_preserves_workbook_edited_after_journaling(self):
+        plan, path, original = self.plan()
+        workbook = self.root / "citation_tracker.xlsx"
+        journal_path = self.root / i.JOURNAL
+        edited = b"concurrent fictional workbook"
+        write_journal = i.atomic_json
+
+        def edit_after_journal(target, payload):
+            write_journal(target, payload)
+            workbook.write_bytes(edited)
+
+        with patch.object(i, "atomic_json", side_effect=edit_after_journal):
+            with self.assertRaisesRegex(i.IntakeError, "recovery retained"):
+                i.install_plan(self.root, path, lambda root: "ok")
+        self.assertEqual(workbook.read_bytes(), edited)
+        self.assertTrue(original.is_file())
+        self.assertTrue(journal_path.is_file())
+
+        workbook.write_bytes(b"old workbook")
+        self.assertEqual(i.recover_transaction(self.root)["status"], "recovered")
+        self.assertFalse((self.root / plan["writes"][0]["target"]).exists())
+        self.assertFalse(journal_path.exists())
+
+    def test_install_preserves_identical_target_created_after_journaling(self):
+        plan, path, original = self.plan()
+        write = plan["writes"][0]
+        target = self.root / write["target"]
+        added = Path(write["source"]).read_bytes()
+        write_journal = i.atomic_json
+
+        def add_after_journal(journal_path, payload):
+            write_journal(journal_path, payload)
+            if not target.exists():
+                target.parent.mkdir(parents=True)
+                target.write_bytes(added)
+
+        with patch.object(i, "atomic_json", side_effect=add_after_journal):
+            with self.assertRaisesRegex(i.IntakeError, "recovery retained"):
+                i.install_plan(self.root, path, lambda root: "ok")
+        self.assertEqual(target.read_bytes(), added)
+        self.assertTrue(original.is_file())
+        self.assertEqual((self.root / "citation_tracker.xlsx").read_bytes(), b"old workbook")
+        with self.assertRaisesRegex(i.IntakeError, "preserve a concurrent change"):
+            i.recover_transaction(self.root)
+        self.assertEqual(target.read_bytes(), added)
+
+        target.unlink()
+        self.assertEqual(i.recover_transaction(self.root)["status"], "recovered")
+
+    def test_replacement_checks_current_hash_after_copying(self):
+        source = self.root.parent / "staged"
+        target = self.root / "citation_tracker.xlsx"
+        source.write_bytes(b"reviewed workbook")
+        expected, previous = i.digest(source), i.digest(target)
+        copy_bytes = i.shutil.copyfileobj
+
+        def edit_during_copy(incoming, output, length):
+            copy_bytes(incoming, output, length)
+            target.write_bytes(b"concurrent fictional workbook")
+
+        with patch.object(i.shutil, "copyfileobj", side_effect=edit_during_copy):
+            with self.assertRaisesRegex(i.IntakeError, "changed before replacement"):
+                i.replace_bytes(source, target, expected, previous)
+        self.assertEqual(target.read_bytes(), b"concurrent fictional workbook")
+        self.assertEqual(list(self.root.glob(".citation-install-*")), [])
+
+    def test_mismatched_recovery_copy_stops_before_journaling(self):
+        plan, path, original = self.plan()
+        workbook = self.root / "citation_tracker.xlsx"
+        copy_file = i.shutil.copyfile
+
+        def copy_wrong_workbook(source, destination):
+            copy_file(source, destination)
+            if source == workbook.resolve():
+                destination.write_bytes(b"unexpected workbook bytes")
+
+        with patch.object(i.shutil, "copyfile", side_effect=copy_wrong_workbook):
+            with self.assertRaisesRegex(i.IntakeError, "changed while preparing its recovery copy"):
+                i.install_plan(self.root, path, lambda root: "ok")
+        self.assertEqual(workbook.read_bytes(), b"old workbook")
+        self.assertTrue(original.is_file())
+        self.assertFalse((self.root / i.JOURNAL).exists())
+        self.assertFalse((self.root / plan["writes"][0]["target"]).exists())
+
     def test_new_target_collision_never_overwrites(self):
         plan, path, original = self.plan(); target=self.root/plan["writes"][0]["target"]; target.parent.mkdir(parents=True); target.write_bytes(b"unrelated existing file")
         with self.assertRaises(i.IntakeError): i.install_plan(self.root, path, lambda root: "ok")

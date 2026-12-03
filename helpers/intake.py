@@ -37,6 +37,12 @@ class BusyError(IntakeError):
     pass
 
 
+class TargetChanged(IntakeError):
+    def __init__(self, path, message):
+        super().__init__(message)
+        self.path = path
+
+
 def digest(path):
     value = sha256()
     with path.open("rb") as stream:
@@ -405,7 +411,20 @@ def relative_target(root, name, inbox=False):
     return target
 
 
-def replace_bytes(source, target, expected=None):
+def check_current_hash(target, expected, message):
+    try:
+        mode = target.lstat().st_mode
+    except FileNotFoundError:
+        actual = None
+    else:
+        if not stat.S_ISREG(mode):
+            raise TargetChanged(target, message)
+        actual = digest(target)
+    if actual != expected:
+        raise TargetChanged(target, message)
+
+
+def replace_bytes(source, target, expected, previous_hash):
     target.parent.mkdir(parents=True, exist_ok=True)
     mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o644
     fd, temporary = tempfile.mkstemp(prefix=".citation-install-", suffix=".tmp", dir=target.parent)
@@ -413,9 +432,10 @@ def replace_bytes(source, target, expected=None):
         with os.fdopen(fd, "wb") as output, source.open("rb") as incoming:
             shutil.copyfileobj(incoming, output, 1024 * 1024)
             output.flush(); os.fsync(output.fileno())
-        if expected and digest(Path(temporary)) != expected:
+        if digest(Path(temporary)) != expected:
             raise IntakeError("a staged source changed during installation")
         os.chmod(temporary, mode)
+        check_current_hash(target, previous_hash, "a target changed before replacement: " + target.name)
         os.replace(temporary, target)
     finally:
         if os.path.exists(temporary):
@@ -459,7 +479,10 @@ def recover_transaction(root, locked=False):
         else:
             target = relative_target(root, row["path"], inbox=is_inbox)
         current = digest(target) if target.is_file() else None
-        allowed = {row["old_sha256"], row.get("new_sha256")}
+        allowed = {row["old_sha256"]}
+        # A rejected replacement did not create the file, even if its bytes match the plan.
+        if row["path"] != journal.get("unwritten_target"):
+            allowed.add(row.get("new_sha256"))
         if is_inbox:
             allowed.add(None)
         if target.exists() and not target.is_file() or current not in allowed:
@@ -478,12 +501,11 @@ def recover_transaction(root, locked=False):
     for target, current, old, backup in reversed(actions):
         if current == old:
             continue
-        if (digest(target) if target.is_file() else None) != current:
-            raise IntakeError("a file changed during recovery; journal and backups were retained: " + str(target))
         if old is None:
+            check_current_hash(target, current, "a file changed during recovery: " + target.name)
             target.unlink()
         else:
-            replace_bytes(backup, target, old)
+            replace_bytes(backup, target, old, current)
     for name in sorted(journal.get("created_dirs", []), key=lambda p: len(Path(p).parts), reverse=True):
         candidate = root / name
         if not candidate.resolve().is_relative_to(root) or candidate.is_symlink():
@@ -546,6 +568,7 @@ def install_plan(root, plan_path, validator=validate_live):
             raise IntakeError("the import log must be a regular local file")
         log_existed = log_path.exists()
         log_before = log_path.read_bytes() if log_existed else b""
+        log_before_hash = sha256(log_before).hexdigest() if log_existed else None
         logged = any(json.loads(line).get("transaction_id") == transaction for line in log_before.splitlines() if line.strip())
         if logged:
             if all(target.is_file() and digest(target) == expected for _, _, target, expected in targets) and all(not target.exists() for _, target, _ in remove_targets):
@@ -565,13 +588,18 @@ def install_plan(root, plan_path, validator=validate_live):
         backups, deleted, created_dirs = {}, [], []
         journal_path = root / JOURNAL
         try:
-            for _, _, target, _ in targets:
-                if target.exists():
-                    saved = recovery / (str(len(backups)) + ".recovery")
-                    shutil.copyfile(target, saved); backups[target] = saved
-            for _, target, _ in remove_targets:
+            def save_backup(target, expected):
                 saved = recovery / (str(len(backups)) + ".recovery")
-                shutil.copyfile(target, saved); backups[target] = saved
+                shutil.copyfile(target, saved)
+                if digest(saved) != expected:
+                    raise IntakeError("a file changed while preparing its recovery copy: " + target.name)
+                backups[target] = saved
+
+            for name, _, target, _ in targets:
+                if name in baseline:
+                    save_backup(target, baseline[name])
+            for _, target, expected in remove_targets:
+                save_backup(target, expected)
             if log_existed:
                 saved = recovery / "old-log"; saved.write_bytes(log_before); backups[log_path] = saved
             # Recheck all baselines after recovery copies, before the first mutation.
@@ -584,17 +612,18 @@ def install_plan(root, plan_path, validator=validate_live):
             for _, _, target, _ in targets:
                 missing = [p for p in target.parents if p != root and not p.exists()]
                 created_dirs.extend(missing)
-            def receipt(name, target, expected):
-                return {"path": name, "old_sha256": digest(target) if target.exists() else None,
+            def receipt(name, target, previous, expected):
+                return {"path": name, "old_sha256": previous,
                         "new_sha256": expected, "backup": backups[target].name if target in backups else None}
             journal = {"schema_version": 1, "transaction_id": transaction, "recovery_path": str(recovery),
-                       "targets": [receipt(name, target, expected) for name, _, target, expected in targets],
-                       "inbox": [receipt(name, target, None) for name, target, _ in remove_targets],
-                       "log": receipt("catalog/import_log.jsonl", log_path, sha256(log_data).hexdigest()),
+                       "targets": [receipt(name, target, baseline.get(name), expected)
+                                   for name, _, target, expected in targets],
+                       "inbox": [receipt(name, target, expected, None) for name, target, expected in remove_targets],
+                       "log": receipt("catalog/import_log.jsonl", log_path, log_before_hash, sha256(log_data).hexdigest()),
                        "created_dirs": [directory.relative_to(root).as_posix() for directory in set(created_dirs)]}
             atomic_json(journal_path, journal)
-            for _, source, target, expected in targets:
-                replace_bytes(source, target, expected)
+            for name, source, target, expected in targets:
+                replace_bytes(source, target, expected, baseline.get(name))
             validation = validator(root)
             retained = json.loads((root / "catalog/pdf_files.json").read_text(encoding="utf-8"))
             for _, source, expected in remove_targets:
@@ -609,7 +638,7 @@ def install_plan(root, plan_path, validator=validate_live):
             for _, target, expected in remove_targets:
                 if not safe_inbox_file(root, target) or digest(target) != expected:
                     raise IntakeError("an inbox source changed after validation; no source was removed")
-            replace_bytes(log_source, log_path, sha256(log_data).hexdigest())
+            replace_bytes(log_source, log_path, sha256(log_data).hexdigest(), log_before_hash)
             for _, target, expected in remove_targets:
                 if digest(target) != expected:
                     raise IntakeError("an inbox source changed immediately before removal")
@@ -620,6 +649,13 @@ def install_plan(root, plan_path, validator=validate_live):
                     "inbox_removed": len(deleted), "validation": validation}
         except BaseException as error:
             if journal_path.exists():
+                if isinstance(error, TargetChanged):
+                    journal["unwritten_target"] = error.path.relative_to(root).as_posix()
+                    atomic_json(journal_path, journal)
+                    raise IntakeError(
+                        f"installation stopped; {error}; recovery retained at {recovery}. "
+                        "resolve the conflict and run --recover"
+                    ) from error
                 try:
                     recover_transaction(root, locked=True)
                 except BaseException as recovery_error:

@@ -20,7 +20,7 @@ the scanner waits for stable copies. after a file finishes copying, scan again. 
 
 the intake helper can also install an advanced, reviewed plan using `--install-plan PLAN.json`. the ordinary `apply` command prepares the plan for you. if another search or install is active, wait for it to finish. if the installer reports that the workbook or catalogue changed, recheck the current records and prepare the review again.
 
-if an update is interrupted, keep the recovery journal and the referenced recovery files. run recovery against the same library, then validate again.
+if an update is interrupted, keep the recovery journal and the referenced recovery files. the installer stops if an outside edit changes a target before replacement. if recovery reports a concurrent change, save a separate copy of the edited file and resolve the conflict before retrying. run recovery against the same library, then validate again.
 
 ```sh
 .venv/bin/python citation_library.py --library ~/my-citations recover
