@@ -129,6 +129,29 @@ class EvidenceRefreshTest(unittest.TestCase):
         self.assertEqual(after["Evidence"]["E0002"]["Locator"], "pdf page 2")
         self.assertIn("1 evidence refreshes", output)
 
+    def test_direct_primary_evidence_requires_a_source_locator_and_date(self):
+        self.seed_web_evidence()
+        errors = []
+        with ZipFile(self.root / cli.BOOK) as archive:
+            book = validator.Workbook(archive)
+            records = {name: book.records(name, errors) for name in validator.TABLES}
+        validator.check_joins(records, errors)
+        self.assertEqual(errors, [])
+        proof = records["Evidence"]["E0001"]
+        for field, value in (("Source_URL", "unavailable"), ("Source_URL", "https:///article"),
+                             ("Source_URL", "pdfs/missing.txt"), ("Locator", " "),
+                             ("Checked_On", ""), ("Checked_On", "2025-02-29")):
+            with self.subTest(field=field, value=value):
+                original = proof[field]
+                proof[field] = value
+                problems = []
+                validator.check_joins(records, problems)
+                self.assertTrue(any("E0001" in error for error in problems), problems)
+                proof[field] = original
+        proof.update(Checked_On="2024-02-29", Locator="references, item 3")
+        validator.check_joins(records, errors)
+        self.assertEqual(errors, [])
+
     def test_validation_checks_local_pdf_page_targets(self):
         self.apply()
         errors = []
@@ -147,6 +170,10 @@ class EvidenceRefreshTest(unittest.TestCase):
             ("page=bad", "pdf page 2", "positive #page="),
             ("page=1&page=2", "pdf page 2", "positive #page="),
             ("page=2", "pdf page 1", "differs from"),
+            ("page=2", "bibliography PDF page 1 / printed page 2", "differs from"),
+            ("page=2", "source PDF page 7 / local PDF page 1", "differs from"),
+            ("page=2", "PDF page 2 / printed page 1", ""),
+            ("page=2", "source PDF page 7 / local PDF page 2", ""),
         ):
             with self.subTest(fragment=fragment, locator=locator):
                 proof["Source_URL"] = pdf_url.split("#")[0] + ("#" + fragment if fragment else "")
@@ -157,6 +184,11 @@ class EvidenceRefreshTest(unittest.TestCase):
                     self.assertTrue(any("E0001" in error and expected in error for error in errors), errors)
                 else:
                     self.assertEqual(errors, [])
+        proof.update(Source_Type="reviewed references", Locator="page 99",
+                     Source_URL="https://example.org/article\n" + pdf_url.split("#")[0] + "#page=99")
+        errors = []
+        validator.check_pdf_files(self.root, records, errors)
+        self.assertTrue(any("has 2 pages" in error for error in errors), errors)
         proof.update(Source_URL="https://example.org/citing-paper#reference-1",
                      Source_Type="fictional publisher references", Locator="reference 1")
         errors = []
@@ -183,6 +215,35 @@ class EvidenceRefreshTest(unittest.TestCase):
         self.assertEqual(len(after["Citing Works"]), 1)
         self.assertEqual(len(after["Citation Links"]), 1)
         self.assertIn("0 new links, 0 verification upgrades, 0 evidence refreshes", output)
+
+    def test_repeat_review_preserves_optional_retrieval_metadata(self):
+        doi = "10.1234/fictional"
+        source = "https://example.org/repository/fictional"
+        self.apply({**self.review, "doi": doi, "source_url": source})
+        before = self.state()
+        for fields in ({}, {"doi": doi}, {"doi": "", "source_url": ""}):
+            with self.subTest(fields=fields):
+                self.apply({**self.requeue("repeat.pdf"), **fields})
+                self.assertEqual(self.state(), before)
+                book = load_workbook(self.root / cli.BOOK)
+                try:
+                    retrieval = cli.entry(book, "PDF Retrieval", 2)
+                    self.assertEqual(retrieval["DOI"], doi)
+                    self.assertEqual(retrieval["Article / repository URL"], source)
+                finally:
+                    book.close()
+
+    def test_repeat_review_allows_an_explicit_retrieval_source_update(self):
+        self.apply({**self.review, "doi": "10.1234/fictional"})
+        source = "https://example.org/new-location"
+        self.apply({**self.requeue("replacement source.pdf"), "source_url": source})
+        book = load_workbook(self.root / cli.BOOK)
+        try:
+            retrieval = cli.entry(book, "PDF Retrieval", 2)
+            self.assertEqual(retrieval["DOI"], "10.1234/fictional")
+            self.assertEqual(retrieval["Article / repository URL"], source)
+        finally:
+            book.close()
 
     def test_verification_upgrade_is_not_counted_as_evidence_refresh(self):
         self.seed_web_evidence("Excerpt only")

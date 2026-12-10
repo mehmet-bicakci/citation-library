@@ -329,7 +329,8 @@ def apply_review(root, review_path):
     surname = text_field(review, "surname", True)
     doi = doi_field(text_field(review, "doi"))
     venue = text_field(review, "venue")
-    url = url_field(text_field(review, "source_url")) or (f"https://doi.org/{quote(doi, safe='/')}" if doi else "")
+    source_url = url_field(text_field(review, "source_url"))
+    url = source_url or (f"https://doi.org/{quote(doi, safe='/')}" if doi else "")
     year = year_field(review.get("year"))
     kind = review.get("kind")
     tier = review.get("verification")
@@ -417,9 +418,16 @@ def apply_review(root, review_path):
     else:
         catalogue["files"].append(record)
     retrieval = table_rows(book, "PDF Retrieval")
+    # Optional review fields do not erase prior retrieval provenance. A DOI
+    # fallback must never displace a more specific repository location.
+    prior_retrieval = entry(book, "PDF Retrieval", retrieval[citer]) if citer in retrieval else {}
+    canonical = entry(book, "Citing Works", citing[citer]) if existing else {}
+    retrieval_doi = doi or prior_retrieval.get("DOI") or canonical.get("DOI", "")
+    retrieval_url = (source_url or prior_retrieval.get("Article / repository URL")
+                     or canonical.get("Canonical_URL") or url)
     write_row(book, "PDF Retrieval", {
         "Citer ID": citer, "Year": year, "Title": title, "Cited work IDs": "; ".join(all_works),
-        "DOI": doi, "Retrieval type": "reviewed inbox pdf", "Article / repository URL": url,
+        "DOI": retrieval_doi, "Retrieval type": "reviewed inbox pdf", "Article / repository URL": retrieval_url,
         "Local file / planned filename": "\n".join(record["paths"]),
         "Download status": "Downloaded - verified PDF" if kind == "full_text" else "PDF excerpt",
         "Checked": day,

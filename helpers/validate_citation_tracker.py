@@ -8,6 +8,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
+from datetime import date
 from pathlib import Path, PurePosixPath
 from library_paths import external_library
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -157,6 +158,35 @@ class Workbook:
         return records
 
 
+def valid_check_date(value):
+    """The workbook reader returns Excel serial dates or ISO date strings."""
+    value = str(value).strip()
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value):
+        return 1 <= float(value) < 2958466
+    try:
+        date.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
+
+def direct_source(line):
+    """Check source structure only. A reviewer still needs to inspect the reference."""
+    try:
+        source = urlsplit(line)
+        if source.scheme in {"http", "https"}:
+            return bool(source.hostname and not re.search(r"\s", source.netloc))
+    except ValueError:
+        return False
+    return line.startswith("pdfs/") and unquote(source.path).lower().endswith(".pdf")
+
+
+def local_reference_page(locator):
+    # Prefer an explicit local mapping. Never substitute printed, source or context pages.
+    return (re.search(r"\blocal\s+(?:(?:full-)?chapter\s+)?(?:pdf\s*)?pages?\s*(\d+)", locator, re.I)
+            or re.match(r"\s*(?:(?:bibliography|standalone)\s+)?pdf\s*pages?\s*(\d+)", locator, re.I))
+
+
 def check_joins(records, errors):
     works = records["My Works"]
     citing = records["Citing Works"]
@@ -187,6 +217,14 @@ def check_joins(records, errors):
             errors.append(f"{key} is missing primary evidence for this link.")
         elif support["Evidence_Tier"] != link["Verification"]:
             errors.append(f"{key} and its primary evidence have different verification tiers.")
+        elif link["Verification"] in {"Publisher verified", "Institution verified"}:
+            label = f"{key} primary evidence {link['Primary_Evidence_ID']}"
+            if not any(direct_source(line.strip()) for line in support["Source_URL"].splitlines()):
+                errors.append(f"{label} needs a web source or a local PDF.")
+            if not support.get("Locator", "").strip():
+                errors.append(f"{label} needs a reference locator.")
+            if not valid_check_date(support.get("Checked_On", "")):
+                errors.append(f"{label} needs a valid check date.")
     for key, support in evidence.items():
         if support["Link_ID"] not in links or not support["Source_URL"]:
             errors.append(f"{key} is missing a registered link or evidence source.")
@@ -259,7 +297,13 @@ PDF_STATUS_BY_KIND = {
 }
 PDF_NAME = re.compile(r"(?:[12][0-9]{3}|Undated) - [^/]+ - [^/]+\.pdf", re.IGNORECASE)
 PDF_PAGE_NUMBER = re.compile(r"[1-9][0-9]*")
-PDF_PAGE_LOCATOR = re.compile(r"pdf page ([1-9][0-9]*)", re.IGNORECASE)
+
+
+def local_pdf_sources(records):
+    for evidence_id, support in records["Evidence"].items():
+        for line in support["Source_URL"].splitlines():
+            if line.strip().startswith("pdfs/"):
+                yield evidence_id, support, line.strip()
 
 
 def check_pdf_files(root, records, errors, dashboard=None):
@@ -382,10 +426,7 @@ def check_pdf_files(root, records, errors, dashboard=None):
     for unlisted in sorted(actual_paths - listed_paths):
         errors.append(f"PDF is absent from the catalogue ({unlisted}).")
     page_counts = {}
-    for evidence_id, support in records["Evidence"].items():
-        url = support["Source_URL"]
-        if not url.startswith("pdfs/"):
-            continue
+    for evidence_id, support, url in local_pdf_sources(records):
         source = urlsplit(url)
         relative = unquote(source.path)
         entry = file_entries.get(relative)
@@ -401,14 +442,14 @@ def check_pdf_files(root, records, errors, dashboard=None):
         group = reverse_groups.get(parts[1]) if len(parts) == 4 else None
         if group != link["Cited_Work_ID"]:
             errors.append(f"{evidence_id} local PDF is filed under a different cited work ({relative}).")
-        if support.get("Source_Type", "").casefold() != "local pdf" or relative not in verified_paths:
+        if relative not in verified_paths:
             continue
         page_targets = parse_qs(source.fragment, keep_blank_values=True).get("page", [])
         if len(page_targets) != 1 or not PDF_PAGE_NUMBER.fullmatch(page_targets[0]):
             errors.append(f"{evidence_id} local PDF evidence needs a positive #page= target.")
             continue
         page = int(page_targets[0])
-        locator = PDF_PAGE_LOCATOR.fullmatch(support.get("Locator", ""))
+        locator = local_reference_page(support.get("Locator", ""))
         if locator and int(locator[1]) != page:
             errors.append(f"{evidence_id} evidence page target {page} differs from its locator ({support['Locator']}).")
         digest = entry["sha256"]

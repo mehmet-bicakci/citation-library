@@ -114,11 +114,49 @@ class AdapterTests(Fixture):
         class C:
             def __init__(self):self.pages=[]
             def json(self,source,url,params,headers):
-                self.pages.append(params["page"]);return {"meta":{"count":101},"results":[oa_row("W"+str(params["page"]),False)]}
+                self.pages.append(params["page"])
+                start = (params["page"] - 1) * 100
+                return {"meta": {"count": 101}, "results": [
+                    oa_row(f"W{i}", False) for i in range(start, min(start + 100, 101))
+                ]}
         client=C();rows=list(h.Provider("openalex",client,{**self.config,"max_pages":2}).citations("W1"))
-        self.assertEqual(len(rows),2);self.assertEqual(client.pages,[1,2])
+        self.assertEqual(len(rows),101);self.assertEqual(client.pages,[1,2])
         with self.assertRaises(h.SearchError) as caught:list(h.Provider("openalex",C(),{**self.config,"max_pages":1}).citations("W1"))
         self.assertEqual(caught.exception.status,"partial")
+
+    def test_incomplete_pages_keep_observations_without_claiming_completion(self):
+        class Reply:
+            def json(self, *args):
+                return {"meta": {"count": total}, "results": rows}
+
+        for total, rows, expected in [(17, [], 0), (2, [oa_row()], 1),
+                                     (2, [oa_row(), oa_row()], 1), (None, [oa_row()], 1)]:
+            with self.subTest(total=total, rows=len(rows)):
+                received = []
+                with self.assertRaises(h.SearchError) as failure:
+                    received.extend(h.Provider("openalex", Reply(), self.config).citations("W2"))
+                self.assertEqual(failure.exception.status, "partial")
+                self.assertEqual(len(received), expected)
+
+    def test_rate_limited_runs_rotate_targets_and_keep_provider_backoff(self):
+        for key in ("P02", "P03"):
+            self.tables["My Works"][key] = dict(self.work, Work_ID=key)
+        self.snapshot()
+
+        class Limited:
+            calls = 0
+            def json(self, *args):
+                self.calls += 1
+                raise h.HTTPFailure(429)
+
+        attempted = []
+        for _ in range(3):
+            client = Limited()
+            data, code = h.run(self.root, self.config, client)
+            self.assertEqual((code, client.calls), (1, 1))
+            attempted.extend(row["work_id"] for row in data["coverage"]
+                             if row["message"] == "HTTP 429")
+        self.assertEqual(attempted, ["P01", "P02", "P03"])
 
     def test_opencitations_retains_non_doi_and_later_rows(self):
         class C:

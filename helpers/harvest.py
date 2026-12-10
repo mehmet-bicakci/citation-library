@@ -72,6 +72,36 @@ def strong_match(a, b):
     return bool(at and at == bt and ay and ay == by and author_tokens(aa) & author_tokens(ba))
 
 
+def candidate_key(row):
+    """Metadata-only joins need a complete matching byline, not one shared surname."""
+    title = norm(row.get("title", row.get("Title")))
+    year = str(row.get("year", row.get("Year")) or "")
+    if not title or not re.fullmatch(r"[0-9]{4}", year):
+        return None
+    authors = []
+    for name in (row.get("authors", row.get("Authors")) or "").split(";"):
+        if name.count(",") == 1:
+            family, given = name.split(",")
+            name = given + " " + family
+        tokens = norm(name).split()
+        if len(tokens) < 2 or not any(len(token) > 1 for token in tokens[:-1]):
+            return None
+        authors.append(tuple(tokens))
+    return title, year, tuple(authors)
+
+
+def ambiguous_candidates(store):
+    """Separate candidates sharing a byline need an identifier or verified bytes."""
+    seen, ambiguous = {}, set()
+    for row in store.db.execute("SELECT id,title,authors,year FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases)"):
+        key = candidate_key(dict(row))
+        if key is not None and key in seen:
+            ambiguous.update((seen[key], row["id"]))
+        elif key is not None:
+            seen[key] = row["id"]
+    return ambiguous
+
+
 def compact_raw(provider, raw):
     """Keep source identity, citation proof and access metadata without topic/abstract caches."""
     if not isinstance(raw, dict):
@@ -155,6 +185,25 @@ def public_url(value):
     return value
 
 
+class MetadataRedirects(HTTPRedirectHandler):
+    """Keep provider credentials on the original HTTPS origin across every hop."""
+    @staticmethod
+    def origin(url):
+        try:
+            target = urlsplit(url)
+            port = target.port
+        except ValueError:
+            raise SearchError("Invalid metadata redirect destination") from None
+        if target.scheme != "https" or not target.hostname or target.username is not None:
+            raise SearchError("Metadata redirects require HTTPS without user information")
+        return target.hostname, 443 if port is None else port
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if self.origin(req.full_url) != self.origin(newurl):
+            raise SearchError("Metadata redirect crossed the provider origin")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class PublicRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         public_url(newurl)
@@ -169,7 +218,8 @@ class Client:
         # while retaining certificate/hostname verification and configured roots.
         if not os.environ.get("SSL_CERT_FILE") and Path("/etc/ssl/cert.pem").is_file():
             context.load_verify_locations("/etc/ssl/cert.pem")
-        self.opener = build_opener(HTTPSHandler(context=context)); self.pdf_opener = build_opener(HTTPSHandler(context=context), PublicRedirects())
+        self.opener = build_opener(HTTPSHandler(context=context), MetadataRedirects())
+        self.pdf_opener = build_opener(HTTPSHandler(context=context), PublicRedirects())
 
     def remaining(self):
         return self.config["run_seconds"] - (time.monotonic() - self.started)
@@ -317,14 +367,30 @@ class Provider:
                            "url":"https://opencitations.net/", "provider_id":provider_id,"pdf_urls":[],"raw":row}
             return
         offset=0
+        seen_ids = set()
+        expected = None
         for page in range(1,self.config["max_pages"]+1):
             if self.name=="openalex":
                 payload=self.get("https://api.openalex.org/works",{"filter":"cites:"+identifier.rsplit("/",1)[-1],"per_page":100,"page":page})
-                if "results" not in payload or "meta" not in payload:raise SearchError("Unexpected OpenAlex response shape","partial")
-                rows=payload.get("results",[])
-                for row in rows:yield openalex_paper(row)
-                total=payload.get("meta",{}).get("count",len(rows))
-                if page*100>=total or not rows:return
+                if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+                    raise SearchError("Unexpected OpenAlex response shape", "partial")
+                rows = payload["results"]
+                meta = payload.get("meta")
+                total = meta.get("count") if isinstance(meta, dict) else None
+                # Save usable rows even when the reported total or page is inconsistent.
+                for row in rows:
+                    key = row.get("id") if isinstance(row, dict) else None
+                    if not isinstance(key, str) or not key.strip() or key in seen_ids:
+                        continue
+                    seen_ids.add(key)
+                    yield openalex_paper(row)
+                if type(total) is not int or total < 0 or (expected is not None and total != expected):
+                    raise SearchError("OpenAlex result total is missing or changed during paging", "partial")
+                expected = total
+                if len(seen_ids) != min(page * 100, total) or len(rows) != min(100, total - (page - 1) * 100):
+                    raise SearchError(f"OpenAlex returned {len(seen_ids)} distinct works for {total} reported results on page {page}", "partial")
+                if len(seen_ids) == total:
+                    return
             else:
                 payload=self.get("https://api.semanticscholar.org/graph/v1/paper/"+quote(identifier,safe="")+"/citations",{"fields":"title,authors,year,externalIds,url,openAccessPdf","limit":100,"offset":offset})
                 if "data" not in payload:raise SearchError("Unexpected Semantic Scholar response shape","partial")
@@ -430,8 +496,20 @@ class Store:
                     existing=self.db.execute("SELECT * FROM candidates WHERE id=?",(existing["id"],)).fetchone()
                 elif existing is None:existing=matches[0]
         if existing is None and paper["title"]:
-            matches=[row for row in self.db.execute("SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases)") if strong_match(paper,dict(row))]
-            if len(matches)==1:existing=matches[0]
+            key = candidate_key(paper)
+            if key is not None:
+                matches = [row for row in self.db.execute(
+                    "SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases)")
+                    if not (paper["doi"] and row["doi"]) and candidate_key(dict(row)) == key]
+                if len(matches) == 1:
+                    # Distinct native IDs can be separate versions even with identical metadata.
+                    # Import IDs are derived from text and are not native provider IDs.
+                    conflict = provider in LABELS and paper["provider_id"] and self.db.execute(
+                        "SELECT 1 FROM observations WHERE candidate_id=? AND provider=? "
+                        "AND provider_id<>'' AND provider_id<>? LIMIT 1",
+                        (matches[0]["id"], provider, paper["provider_id"])).fetchone()
+                    if not conflict:
+                        existing = matches[0]
         if existing:
             cid=existing["id"]
             urls=list(dict.fromkeys(json.loads(existing["pdf_urls"])+paper["pdf_urls"]))
@@ -456,7 +534,7 @@ def crossref(client,paper):
     return paper
 
 
-def known_citer(paper,tables):
+def known_citer(paper,tables,ambiguous=()):
     identifier=doi(paper.get("doi",paper.get("DOI","")))
     if identifier:
         # Only explicit registered identifier fields establish a DOI alias.
@@ -468,7 +546,11 @@ def known_citer(paper,tables):
             identifiers.update(doi(part.strip()) for part in re.split(r"[;|\n]",row.get("Alternate_ID","") or ""))
             if identifier in identifiers:exact.append(row["Citer_ID"])
         if exact:return exact[0] if len(exact)==1 else ""
-    matches=[row for row in tables["Citing Works"].values() if strong_match(paper,row)]
+    key = candidate_key(paper)
+    if key is None or paper.get("id") in ambiguous:
+        return ""
+    matches = [row for row in tables["Citing Works"].values()
+               if not (identifier and doi(row.get("DOI"))) and candidate_key(row) == key]
     return matches[0]["Citer_ID"] if len(matches)==1 else ""
 
 
@@ -497,6 +579,7 @@ def filename(paper):
 
 
 def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
+    ambiguous = ambiguous_candidates(store)
     count=0;attempts=0;checked=0
     knownhashes = {}
     fullids = set()
@@ -515,7 +598,7 @@ def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
     for row, urls in queue:
         if count>=config["max_pdfs"] or checked>=config.get("max_pdf_candidates",DEFAULTS["max_pdf_candidates"]) or client.remaining()<=0:
             break
-        paper=dict(row);known=known_citer(paper,tables)
+        paper=dict(row);known=known_citer(paper,tables,ambiguous)
         if known in fullids:continue
         targets={r[0] for r in store.db.execute("SELECT DISTINCT work_id FROM observations WHERE candidate_id=?",(row["id"],))}
         excluded={r[0] for r in store.db.execute("SELECT work_id FROM dispositions WHERE candidate_id=? AND status='excluded'",(row["id"],))}
@@ -580,9 +663,10 @@ def export(root,store,tables,manifest,fingerprints=None):
         status="not_run" if not rows else "complete" if statuses<={"complete","not_found","unsupported"} else "partial"
         providers.append({"id":source,"label":label,"status":status,"message":"; ".join(dict.fromkeys(r["message"] for r in rows if r["message"]))})
     candidates=[]
+    ambiguous = ambiguous_candidates(store)
     fullfiles={entry.get("citer_id"):entry for entry in manifest["files"] if entry["kind"]=="full_text"}
     for record in store.db.execute("SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases) ORDER BY last_seen DESC,id"):
-        row=dict(record);cid=row["id"];known=known_citer(row,tables)
+        row=dict(record);cid=row["id"];known=known_citer(row,tables,ambiguous)
         receipts=[dict(r) for r in store.db.execute("SELECT * FROM pdfs WHERE candidate_id=? ORDER BY checked DESC",(cid,))]
         identity_basis="metadata" if known else "unresolved"
         if not known:
@@ -617,6 +701,19 @@ def export(root,store,tables,manifest,fingerprints=None):
     atomic_json(root/"catalog/search_results.json",payload);return payload
 
 
+def provider_order(db, source, works):
+    """Offer the next request to the least recently attempted target for this source."""
+    # The first 429 is an attempt. Rows skipped after it must keep their place.
+    attempts = dict(db.execute("""
+        SELECT work_id, MAX(run_id) FROM coverage
+        WHERE provider = ? AND message NOT LIKE '%provider paused for this run%'
+          AND message NOT LIKE 'Configured run budget reached%'
+          AND status <> 'unsupported' AND message NOT LIKE 'Non-DOI presentation requires%'
+        GROUP BY work_id
+    """, (source,)))
+    return sorted(works, key=lambda work: attempts.get(work["Work_ID"], -1))
+
+
 def run(root,config,client=None):
     tables,manifest,fingerprints=load_sources(root);check_sources(root,fingerprints)
     unknown=set(config.get("work_ids",[]))-set(tables["My Works"])
@@ -637,7 +734,7 @@ def run(root,config,client=None):
         try:
             for source in config["sources"]:
                 provider=Provider(source,client,config)
-                for work in works:
+                for work in provider_order(store.db, source, works):
                     print(f"Searching {LABELS[source]} · {work['Work_ID']}…",file=sys.stderr,flush=True)
                     count=0;status="complete";message=""
                     try:
