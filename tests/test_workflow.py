@@ -19,7 +19,7 @@ from openpyxl import load_workbook
 from playwright.sync_api import sync_playwright
 from pypdf import PdfReader, PdfWriter
 
-from citation_library import PROJECT as ROOT
+from citation_library import PROJECT as ROOT, refresh
 from examples.prepare_demo import add_pdf_page
 import harvest
 
@@ -190,6 +190,84 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("Scan the inbox first", local)
             self.assertIn("Do not start a provider search", local)
             self.assertNotIn("Run the search command", local)
+            browser.close()
+
+    def test_browser_filters_searches_by_pending_work_and_keeps_focus(self):
+        with TemporaryDirectory(prefix="citation-search-view-") as folder, sync_playwright() as playwright:
+            library = Path(folder) / "sample library"
+            self.cli(library, "init", library)
+            for title in ("fictional excluded target", "fictional pending target", "fictional registered target"):
+                self.cli(library, "add-work", "--title", title, "--authors", "Alex Chen", "--year", "2024")
+            candidates = [
+                {"id": "H00001", "title": "mixed review states", "year": 2026,
+                 "work_ids": ["W0001", "W0002", "W0003"], "pending_work_ids": ["W0002"],
+                 "known_link_work_ids": ["W0003"], "review_status": "new_link",
+                 "dispositions": [{"work_id": "W0001", "status": "excluded"}]},
+                {"id": "H00002", "title": "older saved result", "year": 2025,
+                 "work_ids": ["W0001", "W0002"], "review_status": "new_work",
+                 "dispositions": [{"work_id": "W0001", "status": "excluded"}]},
+                {"id": "H00003", "title": "reviewed without pending links", "year": 2026,
+                 "work_ids": ["W0001"], "pending_work_ids": [], "review_status": "excluded"},
+            ]
+            (library / "catalog/search_results.json").write_text(json.dumps({
+                "schema_version": 1, "candidates": candidates,
+            }), encoding="utf-8")
+            refresh(library)
+
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto((library / "Library.html").as_uri())
+            page.locator("#weekly").press("Enter")
+            page.locator("#menu").press("Enter")
+            self.assertTrue(page.get_by_role("button", name="automatic searches 2", exact=True)
+                            .evaluate("node => node === document.activeElement"))
+            page.keyboard.press("Tab")
+            self.assertTrue(page.locator("#views .nav").nth(2).evaluate("node => node === document.activeElement"))
+            page.keyboard.press("Escape")
+            self.assertTrue(page.locator("#menu").evaluate("node => node === document.activeElement"))
+            page.keyboard.press("Enter")
+            works = page.locator("#works")
+            for title, count in zip(("excluded", "pending", "registered"), ("0", "2", "0")):
+                work = works.get_by_title(f"fictional {title} target", exact=True)
+                self.assertEqual(work.locator(".count").inner_text(), count)
+
+            works.get_by_title("fictional excluded target", exact=True).press("Enter")
+            self.assertFalse(page.locator("#rail").is_visible())
+            self.assertEqual(page.locator("#result-count").inner_text(), "0 search results for W0001")
+            self.assertTrue(page.locator("#heading").evaluate("node => node === document.activeElement"))
+            all_results = page.get_by_role("button", name="All search results", exact=True)
+            all_results.press("Enter")
+            self.assertTrue(all_results.evaluate("node => node === document.activeElement"))
+            mixed = page.locator('[data-search-id="H00001"]')
+            self.assertIn("excluded", mixed.locator(".tag").inner_text().lower())
+            self.assertEqual([x.rsplit(" · ", 1)[-1] for x in mixed.locator(".chip").all_text_contents()],
+                             ["excluded", "new link", "registered"])
+            page.get_by_role("button", name="New links to review", exact=True).press("Enter")
+            page.locator("#menu").press("Enter")
+            works.get_by_title("fictional registered target", exact=True).press("Enter")
+            self.assertEqual(page.locator("#result-count").inner_text(), "0 search results for W0003")
+            page.locator("#menu").press("Enter")
+            works.get_by_title("fictional pending target", exact=True).press("Enter")
+            self.assertEqual(page.locator(".search-record").count(), 2)
+
+            year = page.locator("#search-year")
+            year.focus()
+            year.select_option("2025")
+            self.assertTrue(year.evaluate("node => node === document.activeElement"))
+            self.assertEqual(page.locator(".search-record h3").all_text_contents(), ["older saved result"])
+            page.locator("#works").evaluate("node => node.firstElementChild.dataset.retained = 'yes'")
+            page.locator("#search").press_sequentially("mixed")
+            self.assertTrue(page.locator("#search").evaluate("node => node === document.activeElement"))
+            self.assertEqual(page.locator("#works button").first.get_attribute("data-retained"), "yes")
+            self.assertEqual(page.locator(".search-record").count(), 0)
+            page.get_by_role("button", name="Reset search filters", exact=True).press("Enter")
+            self.assertEqual(page.locator("#search").input_value(), "")
+            self.assertEqual(year.input_value(), "")
+            self.assertEqual(page.locator("#result-count").inner_text(), "2 search results for W0002")
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            self.assertEqual(errors, [])
             browser.close()
 
     def test_search_file_evidence_and_repeat(self):

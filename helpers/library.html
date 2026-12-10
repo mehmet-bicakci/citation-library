@@ -19,8 +19,8 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 <div id="views"></div><h2>your works</h2><div id="works"></div>
 <div class="rail-bottom"><a href="citation_tracker.xlsx">citation workbook</a><a id="guide" hidden>library guide</a><div id="notion" hidden></div><button class="soft intake-rail" id="intake-rail">inbox readiness</button><button class="soft" id="ai-rail">prepare an ai update</button></div>
 </aside><main class="main">
-<button class="soft mobile-nav" id="menu" aria-expanded="false">browse your works</button>
-<header><div><h1 id="heading">citation library</h1><div class="fresh" id="fresh"></div></div><div class="tools"><button class="soft" id="weekly">citation searches</button><button class="soft" id="add">add pdfs</button><button class="primary" id="ai">prepare an ai update</button></div></header>
+<button class="soft mobile-nav" id="menu" aria-expanded="false" aria-controls="rail">browse your works</button>
+<header><div><h1 id="heading" tabindex="-1">citation library</h1><div class="fresh" id="fresh"></div></div><div class="tools"><button class="soft" id="weekly">citation searches</button><button class="soft" id="add">add pdfs</button><button class="primary" id="ai">prepare an ai update</button></div></header>
 <div class="summary" id="summary"></div>
 <section class="scope" id="scope"></section>
 <label class="sr" for="search">search citations</label><input class="search" id="search" type="search" placeholder="search title, author, doi, venue or id" autocomplete="off">
@@ -46,7 +46,27 @@ const searches=data.search_data||{providers:[],coverage:[],candidates:[],runs:[]
 const searchCandidates=Array.isArray(searches.candidates)?searches.candidates:[];
 const list=value=>Array.isArray(value)?value:[];
 const readable=value=>String(value??"").replaceAll("_"," ");
-const newSearchLink=row=>!["rejected","excluded","imported","resolved","dismissed"].includes(String(row.review_status||"").toLowerCase())&&list(row.work_ids).some(id=>!list(row.known_link_work_ids).includes(id));
+function pendingSearchWorks(row){
+ // Older saved exports may only have observed pairs, registered pairs and dispositions.
+ if(Array.isArray(row.pending_work_ids))return row.pending_work_ids;
+ if(["rejected","excluded","imported","resolved","dismissed"].includes(String(row.review_status||"").toLowerCase()))return [];
+ const reviewed=new Set(list(row.known_link_work_ids));
+ for(const decision of list(row.dispositions))if(decision?.status==="excluded")reviewed.add(decision.work_id);
+ return list(row.work_ids).filter(id=>!reviewed.has(id));
+}
+const pendingSearchPairs=new Map(),pendingByWork=new Map();
+for(const row of searchCandidates){
+ const pending=new Set(pendingSearchWorks(row));
+ if(!pending.size)continue;
+ pendingSearchPairs.set(row,pending);
+ for(const id of pending)pendingByWork.set(id,(pendingByWork.get(id)||0)+1);
+}
+function searchPairStatus(row,id){
+ if(list(row.known_link_work_ids).includes(id))return "registered";
+ if(pendingSearchPairs.get(row)?.has(id))return "new link";
+ if(list(row.dispositions).some(decision=>decision?.work_id===id&&decision.status==="excluded"))return "excluded";
+ return "reviewed";
+}
 const workMap=new Map(data.works.map(work=>[work.id,work]));
 const direct=grade=>["Publisher verified","Institution verified"].includes(grade);
 const norm=text=>String(text??"").toLowerCase().replace(/ı/g,"i").normalize("NFKD").replace(/[\u0300-\u036f]/g,"");
@@ -64,7 +84,11 @@ const url=safeURL(proof.url);return url?[{url,local:false}]:[];
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
 function link(text,url,cls){const a=el("a",cls,text);a.href=url;if(/^https?:/i.test(url)){a.target="_blank";a.rel="noopener"}return a}
 function button(text,cls,fn){const node=el("button",cls,text);node.type="button";node.addEventListener("click",fn);return node}
-function choose(view,work=""){state.view=view;state.work=work;render();window.scrollTo(0,0);if(innerWidth<701){$("rail").classList.remove("show");$("menu").setAttribute("aria-expanded","false")}}
+function choose(view,work=""){
+ state.view=view;state.work=work;render();
+ if(innerWidth<701)setMenuOpen(false);
+ $("heading").focus({preventScroll:true});window.scrollTo(0,0);
+}
 function filtered(){const query=norm(state.query);return data.citations.filter(row=>{
 if(state.work&&!row.links.some(item=>item.work===state.work))return false;
 if(query){const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.venue,...row.links.map(x=>x.work)].join(" "));if(!query.split(/\s+/).every(term=>index.includes(term)))return false;}
@@ -80,10 +104,10 @@ return true;
 }).sort((a,b)=>state.sort==="title"?a.title.localeCompare(b.title):state.sort==="author"?a.authors.localeCompare(b.authors):state.sort==="oldest"?Number(a.year)-Number(b.year)||a.title.localeCompare(b.title):Number(b.year)-Number(a.year)||a.title.localeCompare(b.title))}
 function navigation(){
 $("views").replaceChildren();
-for(const [key,title,count] of [["all","all citations",data.citations.length],["searches","automatic searches",searchCandidates.filter(newSearchLink).length],["queue","needs attention",data.queue.length],["inbox","inbox",data.pending.length],["history","update history",data.history.length]]){
+for(const [key,title,count] of [["all","all citations",data.citations.length],["searches","automatic searches",pendingSearchPairs.size],["queue","needs attention",data.queue.length],["inbox","inbox",data.pending.length],["history","update history",data.history.length]]){
 const b=button(title,"nav"+(state.view===key&&!state.work?" active":""),()=>choose(key));b.append(el("span","count",count));$("views").append(b)}
 $("works").replaceChildren();
-for(const work of data.works){const count=state.view==="searches"?searchCandidates.filter(row=>list(row.work_ids).includes(work.id)&&newSearchLink(row)).length:data.citations.filter(row=>row.links.some(item=>item.work===work.id)).length;
+for(const work of data.works){const count=state.view==="searches"?(pendingByWork.get(work.id)||0):data.citations.filter(row=>row.links.some(item=>item.work===work.id)).length;
 const b=button("","work"+(state.work===work.id?" active":""),()=>choose(state.view==="searches"?"searches":"all",work.id));const title=el("span","",work.group.replace(/^P\d+ |^S\d+ /i,""));title.append(el("em","",work.id+" · "+work.year));b.append(title,el("span","count",count));b.title=work.title;$("works").append(b)}
 }
 function renderSummary(rows){
@@ -137,11 +161,13 @@ if(value&&typeof value==="object"){
 function searchRecord(row){
 const article=el("article","record search-record");article.dataset.searchId=String(row.id||"");article.append(el("div","year",row.year||"—"));const body=el("div");
 body.append(el("h3","",row.title||"Untitled candidate"),el("p","byline",String(row.authors||"").replaceAll("; "," · ")));
-const chips=el("div","chips");for(const id of list(row.work_ids)){const work=workMap.get(id);const registered=list(row.known_link_work_ids).includes(id);const b=button((work?.group||id)+(registered?" · registered":" · new link"),"chip",()=>choose("searches",id));b.title=work?.title||id;chips.append(b)}body.append(chips);
+const chips=el("div","chips");for(const id of list(row.work_ids)){const work=workMap.get(id);const b=button((work?.group||id)+" · "+searchPairStatus(row,id),"chip",()=>choose("searches",id));b.title=work?.title||id;chips.append(b)}body.append(chips);
 const providers=[...new Set(list(row.sources).map(searchProvider))];
 body.append(el("p","search-meta",providers.length?"Found through "+providers.join(" · "):"Source not recorded"));
 if(row.known_citer_id)body.append(el("p","search-meta","Already registered as "+row.known_citer_id+"; new links and PDFs are reviewed separately."));
-const status=newSearchLink(row)?"New citation link to review":row.review_status?readable(row.review_status):"Previously registered relationship";
+const pairStatus=state.work?searchPairStatus(row,state.work):null;
+const status=pairStatus===null?(pendingSearchPairs.has(row)?"New citation link to review":readable(row.review_status||"Previously reviewed relationship")):
+ {"new link":"New citation link to review",registered:"Previously registered relationship",excluded:"Excluded citation link",reviewed:"Previously reviewed relationship"}[pairStatus];
 body.append(el("span","tag",status));
 const dates=[row.first_seen?"First found "+searchDate(row.first_seen):"",row.last_seen?"Last found "+searchDate(row.last_seen):""].filter(Boolean);if(dates.length)body.append(el("p","search-meta",dates.join(" · ")));
 const detail=el("details","details");detail.append(el("summary","","Search and PDF details"));const section=el("section");
@@ -174,16 +200,42 @@ if(coverage.length)card.append(el("p","",checked+" outputs searched"+(blocked?" 
 if(String(provider.message||"").includes("429"))card.append(el("p","","The public API is rate-limited. An API key can improve reliability."));
 if(provider.message){const details=el("details","details");details.append(el("summary","","Access details"),el("p","",provider.message));card.append(details)}providers.append(card)}if(providers.childNodes.length)result.append(providers);
 if(list(searches.coverage).length){const details=el("details","details");details.append(el("summary","","Search coverage by your work"));const section=el("section");for(const row of searches.coverage){if(!row||typeof row!=="object")continue;const count=row.citation_count??row.count??row.records;const text=[row.work_id||row.Work_ID||row.work||"",searchProvider(row.provider||row.source||""),readable(row.status||""),count!==undefined?String(count)+" results":""].filter(Boolean).join(" · ");section.append(el("div","coverage-line",text+(row.message?" — "+row.message:"")))}details.append(section);result.append(details)}
-const controls=el("div","search-controls");for(const [key,label] of [["new","New links to review"],["all","All search results"]]){const b=button(label,"soft",()=>{state.searchMode=key;render()});b.setAttribute("aria-pressed",String(state.searchMode===key));controls.append(b)}
-const year=el("select");year.id="search-year";year.setAttribute("aria-label","Search-result publication year");year.append(new Option("All publication years",""));for(const value of [...new Set(searchCandidates.map(row=>String(row.year||"")).filter(Boolean))].sort().reverse())year.append(new Option(value,value));year.value=state.searchYear;year.addEventListener("change",event=>{state.searchYear=event.target.value;render()});controls.append(year);
-if(state.work)controls.append(button("All your works","soft",()=>choose("searches")));result.append(controls);
-const query=norm(state.query);const rows=searchCandidates.filter(row=>{
-if(state.searchMode==="new"&&!newSearchLink(row))return false;if(state.work&&!list(row.work_ids).includes(state.work))return false;if(state.searchYear&&String(row.year)!==state.searchYear)return false;
-const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.known_citer_id,...list(row.work_ids),...list(row.sources).map(searchProvider)].join(" "));return !query||query.split(/\s+/).every(term=>index.includes(term));
-}).sort((a,b)=>String(b.first_seen||"").localeCompare(String(a.first_seen||""))||Number(b.year)-Number(a.year)||String(a.title||"").localeCompare(String(b.title||"")));
-$("result-count").textContent=rows.length+" search "+(rows.length===1?"result":"results")+(state.work?" for "+state.work:"");
-for(const row of rows)result.append(searchRecord(row));if(!rows.length)result.append(el("p","empty",searches.load_error?"Search results are unavailable until the saved file is repaired.":state.searchMode==="new"?"No new citation links match this view. Database coverage and errors are shown above.":"No search results match these filters."));
+const controls=el("div","search-controls");
+for(const [key,label] of [["new","New links to review"],["all","All search results"]]){
+ const b=button(label,"soft",()=>{
+   state.searchMode=key;
+   for(const toggle of controls.querySelectorAll("button[aria-pressed]"))toggle.setAttribute("aria-pressed",String(toggle===b));
+   renderSearchRows();
+ });
+ b.setAttribute("aria-pressed",String(state.searchMode===key));controls.append(b);
+}
+const year=el("select");year.id="search-year";year.setAttribute("aria-label","Search-result publication year");year.append(new Option("All publication years",""));
+for(const value of [...new Set(searchCandidates.map(row=>String(row.year||"")).filter(Boolean))].sort().reverse())year.append(new Option(value,value));
+year.value=state.searchYear;year.addEventListener("change",()=>{state.searchYear=year.value;renderSearchRows()});controls.append(year);
+controls.append(button("Reset search filters","soft",()=>{
+ state.query="";state.searchYear="";$("search").value="";year.value="";renderSearchRows();
+}));
+if(state.work)controls.append(button("All your works","soft",()=>choose("searches")));
+const rows=el("div");rows.id="search-rows";result.append(controls,rows);
 if(list(searches.runs).length>1){const history=el("details","details");history.append(el("summary","","Earlier automatic searches"));const section=el("section");for(const run of searches.runs.slice(1,13)){if(!run||typeof run!=="object")continue;const item=el("div","search-run");item.append(el("p","",searchDate(run.completed||run.started||run.date)+" · "+readable(run.status||"")+(run.id?" · "+run.id:"")));const message=searchSummary(run.summary);if(message)item.append(el("p","hint",message));section.append(item)}history.append(section);result.append(history)}
+}
+
+function renderSearchRows(){
+ const result=$("search-rows"),terms=norm(state.query).trim().split(/\s+/).filter(Boolean);
+ const rows=searchCandidates.filter(row=>{
+   if(state.searchMode==="new"){
+     const pending=pendingSearchPairs.get(row);
+     if(!pending||(state.work&&!pending.has(state.work)))return false;
+   }else if(state.work&&!list(row.work_ids).includes(state.work))return false;
+   if(state.searchYear&&String(row.year)!==state.searchYear)return false;
+   if(!terms.length)return true;
+   const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.known_citer_id,...list(row.work_ids),...list(row.sources).map(searchProvider)].join(" "));
+   return terms.every(term=>index.includes(term));
+ }).sort((a,b)=>String(b.first_seen||"").localeCompare(String(a.first_seen||""))||Number(b.year)-Number(a.year)||String(a.title||"").localeCompare(String(b.title||"")));
+ $("result-count").textContent=rows.length+" search "+(rows.length===1?"result":"results")+(state.work?" for "+state.work:"");
+ result.replaceChildren();
+ for(const row of rows)result.append(searchRecord(row));
+ if(!rows.length)result.append(el("p","empty",searches.load_error?"Search results are unavailable until the saved file is repaired.":state.searchMode==="new"?"No new citation links match this view. Database coverage and errors are shown above.":"No search results match these filters."));
 }
 
 function intakeDate(value){if(!value)return "";const date=new Date(value);return Number.isNaN(date.valueOf())?"":date.toLocaleString("en-GB",{dateStyle:"short",timeStyle:"short"})}
@@ -211,8 +263,15 @@ $("summary").hidden=state.view!=="all";$("filters").hidden=state.view!=="all";$(
 $("scope").style.display=state.work?"block":"none";$("search").hidden=state.view==="history"||state.view==="inbox";
 $("heading").textContent={all:"citation library",searches:"automatic searches",queue:"needs attention",inbox:"inbox",history:"update history"}[state.view];
 if(state.work){const w=workMap.get(state.work);$("scope").replaceChildren(el("h2","",w?.title||state.work),el("p","",(w?.year||"")+" · "+state.work))}
+if(state.view==="searches"){
+ $("results").replaceChildren();renderSearches();
+}
+renderResults();
+}
+
+function renderResults(){
+if(state.view==="searches"){renderSearchRows();return}
 $("results").replaceChildren();
-if(state.view==="searches")renderSearches();
 if(state.view==="all"){const rows=filtered();renderSummary(rows);$("result-count").textContent=rows.length+" citing "+(rows.length===1?"work":"works")+(state.work?" for "+state.work:"");for(const row of rows)$("results").append(record(row));if(!rows.length){
  const empty=el("section","search-intro");
  if(!data.works.length){
@@ -238,10 +297,21 @@ if(data.guide_url){
  guide.hidden=false;
 }
 for(const year of [...new Set(data.citations.map(row=>row.year).filter(Boolean))].sort().reverse()){$("year").append(new Option(year,year))}
-$("search").addEventListener("input",event=>{state.query=event.target.value;render()});
-for(const key of ["year","availability","evidence","sort"])$(key).addEventListener("change",event=>{state[key]=event.target.value;render()});
-$("reset").addEventListener("click",()=>{Object.assign(state,{query:"",year:"",availability:"",evidence:"",sort:"newest"});$("search").value="";for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];render()});
-$("menu").addEventListener("click",()=>{$("rail").classList.toggle("show");$("menu").setAttribute("aria-expanded",String($("rail").classList.contains("show")))});
+$("search").addEventListener("input",event=>{state.query=event.target.value;renderResults()});
+for(const key of ["year","availability","evidence","sort"])$(key).addEventListener("change",event=>{state[key]=event.target.value;renderResults()});
+$("reset").addEventListener("click",()=>{Object.assign(state,{query:"",year:"",availability:"",evidence:"",sort:"newest"});$("search").value="";for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];renderResults()});
+function setMenuOpen(open){
+ $("rail").classList.toggle("show",open);$("menu").setAttribute("aria-expanded",String(open));
+}
+$("menu").addEventListener("click",()=>{
+ const open=!$("rail").classList.contains("show");setMenuOpen(open);
+ if(open)($("rail").querySelector(".work.active, .nav.active")||$("views").firstElementChild).focus();
+});
+$("rail").addEventListener("keydown",event=>{
+ if(event.key==="Escape"&&$("rail").classList.contains("show")){
+   event.preventDefault();setMenuOpen(false);$("menu").focus();
+ }
+});
 function ai(searching=false){
  const instructions=[
    "Review the citation library at "+data.root+".",

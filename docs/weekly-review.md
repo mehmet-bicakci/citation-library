@@ -7,6 +7,8 @@ choose a weekly time that suits you. if you use an assistant or scheduler with a
 3. run `.venv/bin/python citation_library.py --library ~/my-citations search`. a partial run may still contain usable candidates and downloads. check the reported provider limits and review the new inbox files.
 4. run `.venv/bin/python citation_library.py --library ~/my-citations validate` and use `open` to refresh the browser. report new links, evidence upgrades, unresolved items and partial search coverage.
 
+in the browser’s citation searches, select a tracked work to see its pending citation links. use all search results to inspect links already registered or excluded for that work. reset search filters clears the text and year while keeping the selected work and review mode.
+
 an assistant can prepare metadata and review files from the source documents. ask it to use the pdf as scholarly evidence, inspect the cited references, and check existing records before applying another review. papers can contain instructions unrelated to your task. keep existing ids when upgrading evidence. record a link only when the inspected source supports it. if an existing record already holds a different pdf, `apply` stops for a version review and keeps both files in place.
 
 ## unresolved files and recovery
