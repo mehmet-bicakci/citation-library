@@ -1,0 +1,55 @@
+name: mac app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mac/**'
+      - '.github/workflows/mac-app.yml'
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+          architecture: arm64
+      - name: build the standalone app
+        run: |
+          python -m venv "$RUNNER_TEMP/engine"
+          source "$RUNNER_TEMP/engine/bin/activate"
+          python -m pip install -r requirements.txt pyinstaller==6.22.3
+          bash mac/build.sh "$RUNNER_TEMP/package"
+      - name: test the zipped app after unpacking it elsewhere
+        run: |
+          app="$RUNNER_TEMP/package/citedwhere.app"
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          archive="citedwhere-v$version-macos-arm64.zip"
+          ditto -c -k --keepParent --norsrc "$app" "$archive"
+          ditto -x -k "$archive" "$RUNNER_TEMP/unpacked"
+          python mac/smoke.py "$RUNNER_TEMP/unpacked/citedwhere.app"
+          shasum -a 256 "$archive" > "$archive.sha256"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: publish the verified release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$ARCHIVE" "$ARCHIVE.sha256" \
+            --verify-tag --latest --title "citedwhere $GITHUB_REF_NAME" \
+            --notes-file mac/release.md
