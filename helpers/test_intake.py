@@ -167,6 +167,56 @@ class ScanTests(Fixture):
         self.inbox(pdf_bytes(title="Different document"), name=moved.name)
         self.assertEqual(self.scan()["ready"], 1)
 
+    def waiting_copy(self):
+        original = self.inbox()
+        self.scan()
+        i.review(self.root, i.digest(original), "needs a better copy")
+        moved = original.with_name("copy.pdf")
+        moved.write_bytes(original.read_bytes())
+        original.unlink()
+        now = moved.stat().st_mtime
+        self.assertEqual(self.scan(now=now)["waiting"], 1)
+        self.assertEqual(self.state()["items"][0]["sha256"], "")
+        return moved, now
+
+    def test_waiting_copy_recovers_review_only_after_stabilizing(self):
+        moved, now = self.waiting_copy()
+        with patch.object(i, "inspect_pdf", side_effect=AssertionError("already reviewed")):
+            self.assertEqual(self.scan(now=now + 5)["status"], "unchanged")
+            self.assertEqual(self.scan(now=now + 20)["awaiting_info"], 1)
+        item = self.state()["items"][0]
+        self.assertEqual(item["paths"], ["inbox/copy.pdf"])
+        self.assertEqual(item["sha256"], i.digest(moved))
+        self.assertEqual(item["reason"], "needs a better copy")
+        self.assertNotIn("waiting_reviews", self.state())
+
+    def test_waiting_copy_reopens_changed_content(self):
+        moved, now = self.waiting_copy()
+        moved.write_bytes(pdf_bytes(title="Different document"))
+        self.assertEqual(self.scan(now=now + 20)["ready"], 1)
+        self.assertNotIn("waiting_reviews", self.state())
+
+    def test_waiting_copy_drops_review_on_context_change(self):
+        moved, now = self.waiting_copy()
+        self.tables["My Works"]["P02"] = {"Title": "Another work", "DOI": "10.4567/new"}
+        self.assertEqual(self.scan(now=now + 5)["waiting"], 1)
+        self.assertNotIn("waiting_reviews", self.state())
+        self.assertEqual(self.scan(now=now + 20)["ready"], 1)
+
+    def test_waiting_copy_forgets_orphaned_review(self):
+        moved, now = self.waiting_copy()
+        moved.unlink()
+        self.assertEqual(self.scan(now=now + 5)["items"], 0)
+        self.assertNotIn("waiting_reviews", self.state())
+
+    def test_incomplete_copy_does_not_extend_review_indefinitely(self):
+        moved, now = self.waiting_copy()
+        moved.write_bytes(b"%PDF-1.4 unfinished")
+        self.assertEqual(self.scan(now=now + 20)["waiting"], 1)
+        self.assertIn("waiting_reviews", self.state())
+        self.assertEqual(self.scan(now=now + 31 * 86400)["waiting"], 1)
+        self.assertNotIn("waiting_reviews", self.state())
+
     def test_parser_failure_keeps_hash_for_review(self):
         self.inbox()
         def fail(*args): raise ValueError("damaged page stream")

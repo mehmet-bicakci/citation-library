@@ -162,6 +162,36 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(harvest.main(["--root", str(library), "--sources", "openalex"]), 0)
         return read_json(library / "catalog/search_results.json")
 
+    def test_overlap_filter_scopes_evidence_and_download(self):
+        with TemporaryDirectory() as folder, sync_playwright() as playwright:
+            library = Path(folder) / "sample"
+            self.cli(library, "init", library)
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.goto((library / "Library.html").as_uri())
+            page.evaluate("""() => {
+                data.citations.push({id:"C99",title:"Example",authors:"A. Example",year:"2025",
+                    venue:"",doi:"",files:[],status:"",links:[
+                        {work:"W1",grade:"Publisher verified",overlap:"Self-citation",evidence:[]},
+                        {work:"W2",grade:"Publisher verified",overlap:"Independent verified",evidence:[]}
+                    ]});
+            }""")
+            page.select_option("#evidence", "independent")
+            self.assertEqual(page.locator("#summary strong").first.inner_text(), "1")
+            self.assertEqual(page.locator(".record .chip").count(), 1)
+            self.assertEqual(page.locator(".evidence").count(), 1)
+            self.assertIn("W2", page.locator(".evidence").text_content())
+            with page.expect_download() as download:
+                page.locator("#export").click()
+            csv_text = download.value.path().read_text(encoding="utf-8-sig")
+            self.assertIn("W2 (Independent verified)", csv_text)
+            self.assertNotIn("W1", csv_text)
+            page.select_option("#evidence", "unassessed")
+            self.assertEqual(page.locator(".record").count(), 0)
+            page.locator("#reset").click()
+            self.assertEqual(page.locator(".evidence").count(), 2)
+            browser.close()
+
     def test_browser_review_scope_and_order(self):
         with TemporaryDirectory(prefix="citation-prompts-") as folder, sync_playwright() as playwright:
             library = Path(folder) / "sample library"

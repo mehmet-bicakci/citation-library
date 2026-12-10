@@ -23,6 +23,8 @@ from zipfile import ZipFile
 
 SCHEMA = 1
 MAX_BYTES = 100 * 1024 * 1024
+# Allow two weekly scans for interrupted copies. Never extend this on a rescan.
+WAITING_REVIEW_SECONDS = 14 * 86400
 MAX_PAGES = 600
 MAX_TEXT = 2_000_000
 DOI_RE = re.compile(r"10\.\d{4,9}/[^\s<>\"\u201c\u201d]+", re.I)
@@ -296,6 +298,13 @@ def scan(root, min_age=15, now=None, parser=inspect_worker):
                     and row.get("review_source_sha256") == review_hash}
         observations, items = {}, {}
         moment = time.time() if now is None else now
+        # A rename may be observed before the destination is stable. Carry its
+        # review separately: a waiting file has no proved identity or decision.
+        deferred = {entry["item"]["sha256"]: entry
+                    for entry in previous.get("waiting_reviews", [])
+                    if entry["expires"] > moment
+                    and entry["item"].get("review_source_sha256") == review_hash
+                    and entry["item"].get("status") == "awaiting_info"}
         inbox = root / "inbox"
         if inbox.is_symlink():
             raise IntakeError("the inbox must be a real local folder")
@@ -331,8 +340,11 @@ def scan(root, min_age=15, now=None, parser=inspect_worker):
                     else:
                         content_hash = digest(path)
                         item.update(id=content_hash, sha256=content_hash)
-                        if content_hash in reviewed:
-                            item = deepcopy(reviewed[content_hash])
+                        prior = reviewed.get(content_hash)
+                        if not prior and content_hash in deferred:
+                            prior = deferred[content_hash]["item"]
+                        if prior:
+                            item = deepcopy(prior)
                             item["paths"] = [relative]
                         else:
                             item.update(parser(path, tables, manifest, content_hash))
@@ -350,6 +362,22 @@ def scan(root, min_age=15, now=None, parser=inspect_worker):
         value = {"schema_version": SCHEMA, **hashes, "review_source_sha256": review_hash,
                  "items": sorted(items.values(), key=lambda x: x["paths"][0]),
                  "observations": observations}
+        waiting = {path for row in items.values() if row["status"] == "waiting"
+                   for path in row["paths"]}
+        if waiting:
+            # Drop each decision once all possible destinations settle or leave.
+            # The next scan still requires the exact digest and review context.
+            for identifier, row in reviewed.items():
+                if identifier not in items:
+                    deferred[identifier] = {"item": row, "paths": sorted(waiting),
+                                            "expires": moment + WAITING_REVIEW_SECONDS}
+            retained = []
+            for identifier, entry in deferred.items():
+                paths_left = waiting.intersection(entry["paths"])
+                if identifier not in items and paths_left:
+                    retained.append({**entry, "paths": sorted(paths_left)})
+            if retained:
+                value["waiting_reviews"] = retained
         comparable = {k: v for k, v in previous.items() if k != "generated"}
         changed = value != comparable
         if changed:

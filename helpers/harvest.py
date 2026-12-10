@@ -66,14 +66,14 @@ def strong_match(a, b):
     ad, bd = doi(a.get("doi", a.get("DOI", ""))), doi(b.get("doi", b.get("DOI", "")))
     if ad and bd:
         return ad == bd
-    at, bt = norm(a.get("title", a.get("Title", ""))), norm(b.get("title", b.get("Title", "")))
-    ay, by = str(a.get("year", a.get("Year", ""))), str(b.get("year", b.get("Year", "")))
-    aa = a.get("authors", a.get("Authors", "")); ba = b.get("authors", b.get("Authors", ""))
-    return bool(at and at == bt and ay and ay == by and author_tokens(aa) & author_tokens(ba))
+    key = candidate_key(a)
+    return key is not None and key == candidate_key(b)
 
 
 def candidate_key(row):
     """Metadata-only joins need a complete matching byline, not one shared surname."""
+    if (row.get("raw") or {}).get("is_authors_truncated"):
+        return None
     title = norm(row.get("title", row.get("Title")))
     year = str(row.get("year", row.get("Year")) or "")
     if not title or not re.fullmatch(r"[0-9]{4}", year):
@@ -344,10 +344,15 @@ class Provider:
                 if doi(record["doi"])!=identifier: raise SearchError("DOI lookup returned a different work", "needs_review")
                 return row["paperId"]
             rows=[semantic_paper(r) for r in self.get("https://api.semanticscholar.org/graph/v1/paper/search",{"query":work["Title"],"limit":25,"fields":fields}).get("data",[])]
-        matches=[r for r in rows if strong_match(target,r)]
-        identifiers={r["provider_id"] for r in matches}
-        if len(identifiers)>1:raise SearchError("Multiple exact-title matches; target identity needs review","needs_review")
-        return matches[0]["provider_id"] if matches else None
+        possible = [r for r in rows if norm(r["title"]) == norm(target["title"])
+                    and r["year"] == target["year"]]
+        if not possible:
+            return None
+        identifiers = {r["provider_id"] for r in possible if strong_match(target, r)}
+        if len(identifiers) != 1 or not all(identifiers):
+            raise SearchError("Title and year match but no unique complete byline confirms the target",
+                              "needs_review")
+        return identifiers.pop()
 
     def citations(self, identifier):
         if self.name=="opencitations":
@@ -500,8 +505,10 @@ class Store:
             if key is not None:
                 matches = [row for row in self.db.execute(
                     "SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases)")
-                    if not (paper["doi"] and row["doi"]) and candidate_key(dict(row)) == key]
-                if len(matches) == 1:
+                    if candidate_key(dict(row)) == key]
+                # Count every version first. A conflicting DOI cannot make an
+                # otherwise ambiguous metadata-only match unique.
+                if len(matches) == 1 and not (paper["doi"] and matches[0]["doi"]):
                     # Distinct native IDs can be separate versions even with identical metadata.
                     # Import IDs are derived from text and are not native provider IDs.
                     conflict = provider in LABELS and paper["provider_id"] and self.db.execute(
@@ -549,9 +556,10 @@ def known_citer(paper,tables,ambiguous=()):
     key = candidate_key(paper)
     if key is None or paper.get("id") in ambiguous:
         return ""
-    matches = [row for row in tables["Citing Works"].values()
-               if not (identifier and doi(row.get("DOI"))) and candidate_key(row) == key]
-    return matches[0]["Citer_ID"] if len(matches)==1 else ""
+    matches = [row for row in tables["Citing Works"].values() if candidate_key(row) == key]
+    if len(matches) != 1 or (identifier and doi(matches[0].get("DOI"))):
+        return ""
+    return matches[0]["Citer_ID"]
 
 
 def receipt_citer(receipts,manifest,tables):
@@ -740,7 +748,12 @@ def run(root,config,client=None):
                     try:
                         if provider.blocked:raise SearchError(provider.blocked,"blocked")
                         check_sources(root,fingerprints)
-                        fingerprint=sha256(json.dumps([work["DOI"],work["Title"],work["Authors"],work["Year"],work.get("Output_Type"),config.get("target_overrides",{}).get(work["Work_ID"],{}).get(source)],ensure_ascii=False).encode()).hexdigest()
+                        override = config.get("target_overrides", {}).get(work["Work_ID"], {}).get(source)
+                        identity = [work["DOI"], work["Title"], work["Authors"], work["Year"],
+                                    work.get("Output_Type"), override]
+                        if source in ("openalex", "semantic_scholar") and not doi(work["DOI"]) and not override:
+                            identity.append("complete-byline-v1")
+                        fingerprint=sha256(json.dumps(identity,ensure_ascii=False).encode()).hexdigest()
                         cached=store.db.execute("SELECT * FROM targets WHERE provider=? AND work_id=?",(source,work["Work_ID"])).fetchone()
                         fresh=cached and (datetime.now(timezone.utc)-datetime.fromisoformat(cached["checked"])).total_seconds()<30*86400
                         use_cache=fresh and cached["fingerprint"]==fingerprint

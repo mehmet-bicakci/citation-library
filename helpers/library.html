@@ -27,7 +27,11 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 <div class="filters" id="filters">
 <label><span class="sr">Publication year</span><select id="year"><option value="">all years</option></select></label>
 <label><span class="sr">PDF availability</span><select id="availability"><option value="">all pdf statuses</option><option value="full">full text available</option><option value="missing">full text needed</option><option value="partial">preview or screenshot only</option></select></label>
-<label><span class="sr">Citation evidence</span><select id="evidence"><option value="">all evidence</option><option value="direct">directly verified</option><option value="review">direct verification needed</option><option value="self">self-citation</option></select></label>
+<label><span class="sr">Evidence or author overlap</span><select id="evidence">
+<option value="">all links</option>
+<optgroup label="evidence"><option value="direct">directly verified</option><option value="review">direct verification needed</option></optgroup>
+<optgroup label="author overlap"><option value="independent">verified independent</option><option value="unknown">no known overlap</option><option value="coauthor">coauthor overlap</option><option value="self">self-citation</option><option value="unassessed">unassessed</option></optgroup>
+</select></label>
 <label><span class="sr">Sort order</span><select id="sort"><option value="newest">newest first</option><option value="oldest">oldest first</option><option value="title">title a–z</option><option value="author">author a–z</option></select></label>
 <button class="soft" id="reset">reset filters</button></div>
 <div class="result-head"><span id="result-count" aria-live="polite"></span><button class="soft" id="export">export results csv</button></div>
@@ -89,6 +93,16 @@ function choose(view,work=""){
  if(innerWidth<701)setMenuOpen(false);
  $("heading").focus({preventScroll:true});window.scrollTo(0,0);
 }
+const overlapLabels={self:"Self-citation",coauthor:"Coauthor overlap",independent:"Independent verified",unknown:"No known overlap",unassessed:"Unassessed"};
+function matchingRelations(row){
+ const filter=state.evidence;
+ return rels(row).filter(item=>{
+  if(!filter)return true;
+  if(filter==="direct")return direct(item.grade);
+  if(filter==="review")return !direct(item.grade);
+  return (item.overlap||"Unassessed")===overlapLabels[filter];
+ });
+}
 function filtered(){const query=norm(state.query);return data.citations.filter(row=>{
 if(state.work&&!row.links.some(item=>item.work===state.work))return false;
 if(query){const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.venue,...row.links.map(x=>x.work)].join(" "));if(!query.split(/\s+/).every(term=>index.includes(term)))return false;}
@@ -96,11 +110,7 @@ if(state.year&&row.year!==state.year)return false;
 if(state.availability==="full"&&!full(row))return false;
 if(state.availability==="missing"&&full(row))return false;
 if(state.availability==="partial"&&(full(row)||!row.files.length))return false;
-const relevant=rels(row);
-if(state.evidence==="direct"&&!relevant.some(item=>direct(item.grade)))return false;
-if(state.evidence==="review"&&!relevant.some(item=>!direct(item.grade)))return false;
-if(state.evidence==="self"&&!relevant.some(item=>item.overlap==="Self-citation"))return false;
-return true;
+return matchingRelations(row).length>0;
 }).sort((a,b)=>state.sort==="title"?a.title.localeCompare(b.title):state.sort==="author"?a.authors.localeCompare(b.authors):state.sort==="oldest"?Number(a.year)-Number(b.year)||a.title.localeCompare(b.title):Number(b.year)-Number(a.year)||a.title.localeCompare(b.title))}
 function navigation(){
 $("views").replaceChildren();
@@ -112,7 +122,7 @@ const b=button("","work"+(state.work===work.id?" active":""),()=>choose(state.vi
 }
 function renderSummary(rows){
 $("summary").replaceChildren();
-const matchingLinks=rows.flatMap(row=>rels(row)).filter(item=>state.evidence==="direct"?direct(item.grade):state.evidence==="review"?!direct(item.grade):state.evidence==="self"?item.overlap==="Self-citation":true);
+const matchingLinks=rows.flatMap(matchingRelations);
 for(const [count,label] of [[matchingLinks.length,"citation links"],[rows.length,"citing works"],[rows.filter(full).length,"full texts"]]){
  const item=el("div");item.append(el("strong","",count),el("span","",label));$("summary").append(item);
 }
@@ -120,13 +130,13 @@ for(const [count,label] of [[matchingLinks.length,"citation links"],[rows.length
 function record(row){
 const article=el("article","record");article.dataset.id=row.id;article.append(el("div","year",row.year||"—"));const body=el("div");
 body.append(el("h3","",row.title),el("p","byline",row.authors.replaceAll("; "," · ")),el("p","venue",row.venue));
-const chips=el("div","chips");for(const item of row.links){const work=workMap.get(item.work);const b=button(work?work.group:item.work,"chip",()=>choose("all",item.work));b.title=work?.title||item.work;chips.append(b)}body.append(chips);
-const grades=[...new Set(rels(row).map(item=>item.grade))].join(" · ");
+const chips=el("div","chips");for(const item of matchingRelations(row)){const work=workMap.get(item.work);const b=button(work?work.group:item.work,"chip",()=>choose("all",item.work));b.title=work?.title||item.work;chips.append(b)}body.append(chips);
+const grades=[...new Set(matchingRelations(row).map(item=>item.grade))].join(" · ");
 body.append(el("span","status"+(full(row)?"":" missing"),row.id+" · "+(full(row)?"Full text":row.files.length?"Partial document":"PDF needed")+" · "+grades));
 const details=el("details","details");details.append(el("summary","","Evidence and file details"));const section=el("section");
 if(row.doi)section.append(el("p","","DOI "+row.doi));if(row.notes)section.append(el("p","",row.notes));
 for(const file of row.files){for(const path of file.paths){section.append(link(fileLabel(file)+" · "+path,fileURL(path),"file-link"))}if(file.notes)section.append(el("p","hint",file.notes))}
-for(const item of row.links){const part=el("div","evidence");part.append(el("h4","",item.work+" · "+item.grade+" · "+item.overlap));
+for(const item of matchingRelations(row)){const part=el("div","evidence");part.append(el("h4","",item.work+" · "+item.grade+" · "+item.overlap));
 for(const proof of item.evidence){
 const p=el("p"),sources=proofSources(proof);
 const label=proof.id+(proof.id===item.primary?" · Primary evidence":"");
@@ -342,11 +352,11 @@ try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(box.v
 if(!copied){try{copied=document.execCommand("copy")}catch{}}
 $("copied").textContent=copied?"Copied":"The request is selected. Use your copy shortcut.";
 });
-$("export").addEventListener("click",()=>{const rows=filtered();const fields=["Citer_ID","Year","Title","Authors","DOI","Cited_Work_IDs","PDF_status","Local_paths"];const quote=value=>{
+$("export").addEventListener("click",()=>{const rows=filtered();const fields=["Citer_ID","Year","Title","Authors","DOI","Cited_Work_IDs","PDF_status","Local_paths","Author_overlap_by_work"];const quote=value=>{
  const raw=String(value??"");
  const safe=/^[\s\uFEFF]*[=+@-]/.test(raw)||/^[\t\r\n]/.test(raw)?"'"+raw:raw;
  return '"'+safe.replaceAll('"','""')+'"';
-};const csv=[fields,...rows.map(row=>[row.id,row.year,row.title,row.authors,row.doi,row.links.map(x=>x.work).join("; "),row.status,row.files.flatMap(x=>x.paths).join("; ")])].map(row=>row.map(quote).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=link("",url);a.download="citation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+};const csv=[fields,...rows.map(row=>[row.id,row.year,row.title,row.authors,row.doi,matchingRelations(row).map(x=>x.work).join("; "),row.status,row.files.flatMap(x=>x.paths).join("; "),matchingRelations(row).map(x=>x.work+" ("+(x.overlap||"Unassessed")+")").join("; ")])].map(row=>row.map(quote).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=link("",url);a.download="citation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 document.addEventListener("keydown",event=>{if(event.key==="/"&&!$("search").hidden&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)&&!document.querySelector("dialog[open]")){event.preventDefault();$("search").focus()}});
 render();
 </script></body></html>
