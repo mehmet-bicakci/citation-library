@@ -153,6 +153,20 @@ class ScanTests(Fixture):
         self.tables["My Works"]["P02"] = {"Title": "A newly tracked publication", "DOI": "10.4567/new"}
         self.assertEqual(self.scan()["ready"], 1)
 
+    def test_stable_relocated_review_rechecks_bytes_and_context(self):
+        original = self.inbox()
+        self.scan()
+        i.review(self.root, i.digest(original), "needs a better copy")
+        moved = self.inbox(original.read_bytes(), name="moved.pdf")
+        original.unlink()
+        with patch.object(i, "inspect_pdf", side_effect=AssertionError("already reviewed")):
+            self.assertEqual(self.scan()["actionable"], 0)
+        row = self.state()["items"][0]
+        self.assertEqual(row["reason"], "needs a better copy")
+        self.assertEqual(row["paths"], ["inbox/moved.pdf"])
+        self.inbox(pdf_bytes(title="Different document"), name=moved.name)
+        self.assertEqual(self.scan()["ready"], 1)
+
     def test_parser_failure_keeps_hash_for_review(self):
         self.inbox()
         def fail(*args): raise ValueError("damaged page stream")

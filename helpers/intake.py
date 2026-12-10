@@ -290,6 +290,10 @@ def scan(root, min_age=15, now=None, parser=inspect_worker):
         if previous and (not isinstance(previous, dict) or previous.get("schema_version") != SCHEMA):
             raise IntakeError("the saved intake queue has an unsupported format")
         cache = {path: entry for entry in previous.get("items", []) for path in entry["paths"]}
+        # A stable rename or restore changes the file signature, not the review.
+        reviewed = {row["sha256"]: row for row in previous.get("items", [])
+                    if row.get("status") == "awaiting_info" and row.get("sha256")
+                    and row.get("review_source_sha256") == review_hash}
         observations, items = {}, {}
         moment = time.time() if now is None else now
         inbox = root / "inbox"
@@ -327,8 +331,11 @@ def scan(root, min_age=15, now=None, parser=inspect_worker):
                     else:
                         content_hash = digest(path)
                         item.update(id=content_hash, sha256=content_hash)
-                        inspected = parser(path, tables, manifest, content_hash)
-                        item.update(inspected)
+                        if content_hash in reviewed:
+                            item = deepcopy(reviewed[content_hash])
+                            item["paths"] = [relative]
+                        else:
+                            item.update(parser(path, tables, manifest, content_hash))
                     if signature(path) != current:
                         item = pending_item(relative, "waiting", "file changed during inspection; retry after copying finishes", current)
                 except (OSError, ValueError, subprocess.TimeoutExpired) as error:
