@@ -1,6 +1,7 @@
 """Exercise search through browser evidence using only public metadata and generated PDFs."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 import io
 import json
 import os
@@ -320,6 +321,72 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("Reconcile saved results", page.locator(".search-intro").inner_text())
             self.assertEqual(page.locator(".provider").count(), 0)
             self.assertEqual(errors, [])
+            browser.close()
+
+    def test_discovery_gaps_follow_the_exact_pair_and_last_search(self):
+        with TemporaryDirectory() as folder, sync_playwright() as playwright:
+            library = Path(folder) / "sample"
+            self.cli(library, "init", library)
+            writer = PdfWriter()
+            links = []
+            for n, title in enumerate(("Fictional cloud study", "Fictional rain study"), 1):
+                self.cli(library, "add-work", "--title", title, "--authors", "A. Example", "--year", "2024")
+                add_pdf_page(writer, "References", [f"Example, A. (2024). {title}."])
+                links.append({"work_id": f"W{n:04d}", "page": n})
+            writer.write(library / "inbox/sample.pdf")
+            review = library / "review.json"
+            review.write_text(json.dumps({
+                "pdf": "inbox/sample.pdf", "title": "Fictional weather review", "year": 2025,
+                "authors": "Sam Sample", "surname": "Sample", "verification": "Publisher verified",
+                "kind": "full_text", "links": links,
+            }), encoding="utf-8")
+            self.cli(library, "apply", review)
+            # One source cites both works. Only the first pair has an automatic observation.
+            snapshot = {
+                "schema_version": 1,
+                "source_workbook_sha256": sha256((library / "citation_tracker.xlsx").read_bytes()).hexdigest(),
+                "latest_run": {"id": 4, "summary": {"imported_records": 1}},
+                "latest_search": {"id": 3, "status": "partial"},
+                "providers": [{"id": "openalex"}, {"id": "opencitations"}],
+                "coverage": [
+                    {"run_id": 2, "provider": "openalex", "work_id": "W0001", "status": "complete"},
+                    {"run_id": 3, "provider": "openalex", "work_id": "W0001", "status": "not_found"},
+                    {"run_id": 3, "provider": "openalex", "work_id": "W0002", "status": "complete", "count": 0},
+                    {"run_id": 3, "provider": "opencitations", "work_id": "W0002", "status": "complete", "count": 0},
+                ],
+                "candidates": [{"known_citer_id": "C0001", "pending_work_ids": [], "observations": [
+                    {"work_id": "W0001", "provider": "openalex"},
+                    {"work_id": "W0002", "provider": "import:Example"},
+                ]}],
+            }
+            path = library / "catalog/search_results.json"
+            path.write_text(json.dumps(snapshot), encoding="utf-8")
+            refresh(library)
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.goto((library / "Library.html").as_uri())
+            page.locator("#weekly").press("Enter")
+            page.locator("#discovery > summary").press("Enter")
+            stats = page.locator("#discovery-stats strong")
+            stats.first.wait_for()
+            self.assertEqual(stats.all_text_contents(), ["1 / 2", "1", "1", "1 / 2"])
+            page.locator("#discovery-provider").select_option("opencitations")
+            self.assertEqual(stats.all_text_contents(), ["0 / 2", "2", "1", "1 / 1"])
+            page.locator("#discovery-reset").press("Enter")
+            page.locator("#discovery-filter").select_option("queried")
+            self.assertEqual(page.locator("[data-discovery-work]").count(), 1)
+            page.locator('[data-discovery-work="W0002"] > summary').press("Enter")
+            gap = page.locator('[data-gap-link="L0002"]')
+            gap.locator("summary").first.press("Enter")
+            gap.locator('a[href$="#page=2"]').wait_for()
+            self.assertEqual(gap.locator('a[href$="#page=1"]').count(), 0)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            snapshot["source_workbook_sha256"] = "0" * 64
+            path.write_text(json.dumps(snapshot), encoding="utf-8")
+            refresh(library)
+            page.reload()
+            page.locator("#weekly").press("Enter")
+            self.assertEqual(page.locator("#discovery").count(), 0)
             browser.close()
 
     def test_search_file_evidence_and_repeat(self):

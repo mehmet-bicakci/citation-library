@@ -59,6 +59,8 @@ def search_data(root):
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("schema_version") != 1:
             raise ValueError("The automatic-search results have an unsupported format.")
+        if "candidates" not in data:
+            data["history_unavailable"] = True
         for key in ("providers", "coverage", "candidates", "runs"):
             if not isinstance(data.get(key, []), list):
                 raise ValueError("The automatic-search results need a " + key + " list.")
@@ -263,6 +265,45 @@ def intake_data(root, pending, history, workbook_hash, manifest_hash):
     return result
 
 
+def discovery_history(searches, links):
+    """Match saved provider observations only to the same registered pair."""
+    latest = searches.get("latest_search", searches.get("latest_run"))
+    if (not isinstance(latest, dict) or type(latest.get("id")) is not int
+            or (isinstance(latest.get("summary"), dict) and "imported_records" in latest["summary"])
+            or not searches.get("source_workbook_sha256") or searches.get("source_warning")
+            or searches.get("load_error") or searches.get("history_unavailable")
+            or not isinstance(searches.get("candidates"), list)):
+        return None
+
+    providers = {"openalex", "semantic_scholar", "opencitations"}
+    checked = {r["provider"] for r in searches.get("coverage", [])
+               if isinstance(r, dict) and r.get("run_id") == latest["id"]
+               and isinstance(r.get("work_id"), str) and r["work_id"]
+               and isinstance(r.get("provider"), str) and r["provider"] in providers}
+    if not checked:
+        return None
+
+    pairs = {(r["Citer_ID"], r["Cited_Work_ID"]): r["Link_ID"] for r in links}
+    seen = {key: set() for key in pairs.values()}
+    for row in searches["candidates"]:
+        if not isinstance(row, dict) or not isinstance(row.get("observations"), list):
+            return None
+        for obs in row["observations"]:
+            if not isinstance(obs, dict) or not isinstance(obs.get("provider"), str) or not obs["provider"]:
+                return None
+            provider = obs["provider"]
+            if provider not in providers:
+                continue
+            work = obs.get("work_id")
+            if not isinstance(work, str) or not work:
+                return None
+            checked.add(provider)
+            citer = row.get("known_citer_id")
+            if isinstance(citer, str) and (key := pairs.get((citer, work))):
+                seen[key].add(provider)
+    return {"providers": sorted(checked), "seen": {key: sorted(ids) for key, ids in seen.items()}}
+
+
 def library_data(root):
     errors = []
     with ZipFile(root / "citation_tracker.xlsx") as archive:
@@ -337,13 +378,15 @@ def library_data(root):
          "result": row["Result_and_Metrics"], "limits": row["Limitations"]}
         for row in records["Check Log"].values()
     ]
+    searches = search_data(root)
     return {
         "_source_records": records, "root": str(root),
         "generated": datetime.now().astimezone().isoformat(timespec="seconds"),
         "last_check": max((run["date"] for run in history), default=""),
         "counts": counts, "works": works, "citations": citations,
         "queue": queue, "pending": pending, "history": history[::-1],
-        "search_data": search_data(root),
+        "search_data": searches,
+        "discovery": discovery_history(searches, records["Citation Links"].values()),
         "intake": intake_data(root, pending, history,
             sha256((root / "citation_tracker.xlsx").read_bytes()).hexdigest(),
             sha256((root / "catalog/pdf_files.json").read_bytes()).hexdigest()),

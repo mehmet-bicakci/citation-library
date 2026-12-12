@@ -105,6 +105,14 @@ configure providers in your library's `catalog/search_config.json`. coverage dep
 
 openalex and semantic scholar can supply open pdf links. opencitations supplies citation relationships, and optional unpaywall access can look up open pdfs for doi-only results. the collector checks each file before saving it to `inbox/automatic/`. review the paper and its references before adding it as a verified citation.
 
+### compare saved searches with registered citations
+
+in **automatic searches**, expand **discovery gaps**. each registered pair of citing source and tracked work counts once across saved searches. imported lists and unresolved candidates do not count as provider matches. use **provider history** to check a single database. select a work in the sidebar to narrow the comparison.
+
+**gaps on completed works** shows known links absent from the selected history even though a provider finished a query for the target in the latest search. a completed query can return zero results. **check identity** flags works that need a title, byline or version check. expand a work and then a link to inspect its evidence without changing the review queue. an empty queue can coexist with gaps.
+
+the comparison uses saved results only. a later file import preserves the last provider search. if the workbook has changed, reconcile saved results before relying on the comparison.
+
 ### try a live search with a public example
 
 track the published [f3dasm paper](https://joss.theoj.org/papers/10.21105/joss.06912) in a separate temporary library. this search sends only the public example to the configured providers and starts with one pdf download allowed.

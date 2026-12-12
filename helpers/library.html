@@ -13,6 +13,20 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 @media print{.rail,.tools,.filters,.search,.mobile-nav,.result-head button,.actions{display:none}.shell{display:block}.main{padding:0}.record{break-inside:avoid}body{background:white}}
 .search-intro{padding:19px 21px;background:var(--wash);border-radius:8px;margin-bottom:22px}.search-intro h2{font-size:17px;margin:0 0 8px}.search-intro p{font-size:13px;margin:7px 0}.search-intro .tools{margin-top:14px}.search-notice{padding:12px 15px;border:1px solid #d7b888;background:var(--warm);border-radius:6px;margin:12px 0;font-size:13px;overflow-wrap:anywhere}.providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:18px 0}.provider{padding:13px 15px;border:1px solid var(--rule);border-radius:7px;background:#fff;overflow-wrap:anywhere}.provider strong{font-size:13px;display:block}.provider p{font-size:12px;margin:5px 0 0;color:var(--muted)}.provider .tag{margin:5px 0 0}.search-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:20px 0 15px}.search-controls button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}.search-controls .hint{margin-left:5px}.search-meta{font-size:12px;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}.coverage-line{padding:8px 0;border-top:1px solid var(--rule);font-size:12px;overflow-wrap:anywhere}.search-record h3{overflow-wrap:anywhere}.search-record .tag{margin-top:0}.search-run p{font-size:12px}.source-links{display:flex;gap:10px;flex-wrap:wrap;margin:9px 0}.search-controls select{min-width:120px}
 .intake-intro{border:1px solid #ccd9d1;border-radius:10px;background:#fff;padding:22px 24px;margin-bottom:22px}.intake-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.intake-head h2{font-size:22px;letter-spacing:-.4px;margin:0}.intake-intro p{font-size:13px;color:var(--muted);max-width:760px;margin:10px 0}.intake-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:19px 0}.intake-step{padding:10px 12px;background:var(--wash);border-radius:6px;font-size:12px}.intake-step strong{display:block;font-size:13px;color:var(--green)}.intake-intro .tag{margin:0}.intake-snapshot{font-size:12px;color:var(--muted);margin:10px 0 18px;overflow-wrap:anywhere}.intake-empty{padding:28px 24px;border:1px dashed #bbcabe;border-radius:9px;margin:16px 0;background:#f2f5ef}.intake-empty h3{margin:0 0 6px;font-size:18px}.intake-empty p{font-size:13px;margin:4px 0;color:var(--muted)}.intake-item{border-top:1px solid var(--rule);padding:20px 0}.intake-item h3{font-size:16px;line-height:1.45;margin:0 0 6px;overflow-wrap:anywhere}.intake-item p{font-size:13px;margin:7px 0;color:var(--muted);overflow-wrap:anywhere}.intake-matches{margin-top:14px;font-size:12px}.intake-matches h4{font-size:12px;margin:0 0 6px}.intake-receipt{margin-top:22px;padding:18px 20px;border:1px solid var(--rule);border-radius:8px;background:#fff}.intake-receipt h3{font-size:14px;margin:0 0 8px}.intake-receipt p{font-size:13px;margin:5px 0;overflow-wrap:anywhere}.intake-rail{margin:0 0 7px;text-align:left}.intake-badge{font-size:11px;padding:5px 9px;border-radius:5px;color:var(--green);background:var(--wash)}@media(max-width:700px){.intake-intro{padding:18px}.intake-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.intake-head h2{font-size:20px}}
+.discovery{background:#fff;border:1px solid var(--rule);border-radius:8px;margin:15px 0;padding:0 16px;overflow-wrap:anywhere}
+.discovery summary{cursor:pointer;padding:12px 0;font-weight:600;color:var(--green)}
+.discovery small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin:3px 0 0 16px}
+.discovery-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:5px 0 15px}
+.discovery-controls label{display:grid;min-width:0;gap:4px;flex:1 1 190px;font-size:13px}
+.discovery-controls select{min-width:0;width:100%;padding:7px;border-radius:6px;border:1px solid #b5c3bb;background:#fff;color:var(--ink)}
+#discovery-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:7px}
+#discovery-stats div{padding:10px;background:var(--wash);border-radius:6px;font-size:12px}
+#discovery-stats div:nth-child(2){background:var(--warm)}
+#discovery-stats strong{display:block;font:24px/1.2 Georgia,serif;font-variant-numeric:tabular-nums}
+.discovery-row,.discovery-proof{border-top:1px solid var(--rule);font-size:14px}
+.discovery-row[open]{padding-bottom:10px}.discovery-proof{margin:8px 0 0 12px}
+.discovery-proof summary{font-size:13px;color:var(--ink)}.discovery-proof small{color:var(--green)}
+.discovery :focus-visible{outline:2px solid var(--green);outline-offset:2px}
 </style></head>
 <body><div class="shell"><aside class="rail" id="rail">
 <p class="owner">citedwhere<span>local research workspace</span></p>
@@ -136,7 +150,14 @@ body.append(el("span","status"+(full(row)?"":" missing"),row.id+" · "+(full(row
 const details=el("details","details");details.append(el("summary","","Evidence and file details"));const section=el("section");
 if(row.doi)section.append(el("p","","DOI "+row.doi));if(row.notes)section.append(el("p","",row.notes));
 for(const file of row.files){for(const path of file.paths){section.append(link(fileLabel(file)+" · "+path,fileURL(path),"file-link"))}if(file.notes)section.append(el("p","hint",file.notes))}
-for(const item of matchingRelations(row)){const part=el("div","evidence");part.append(el("h4","",item.work+" · "+item.grade+" · "+item.overlap));
+for(const item of matchingRelations(row))section.append(evidenceBlock(item));
+details.append(section);body.append(details);article.append(body);
+const actions=el("div","actions");const preferred=row.files.find(file=>file.kind==="full_text")||row.files[0];
+if(preferred)actions.append(link(full(row)?"Open PDF":"Open "+fileLabel(preferred),fileURL(preferred.paths[0]),"open"));
+const source=safeURL(row.url);if(source)actions.append(link("Publisher / source",source,preferred?"secondary":"open"));if(!full(row)&&safeURL(row.pdf_url)&&safeURL(row.pdf_url)!==source)actions.append(link("PDF source",row.pdf_url,"secondary"));
+article.append(actions);return article}
+function evidenceBlock(item){
+const part=el("div","evidence");part.append(el("h4","",item.work+" · "+item.grade+" · "+item.overlap));
 for(const proof of item.evidence){
 const p=el("p"),sources=proofSources(proof);
 const label=proof.id+(proof.id===item.primary?" · Primary evidence":"");
@@ -151,12 +172,9 @@ part.append(el("p","hint",[proof.grade,proof.checked].filter(Boolean).join(" · 
 if(!sources.length&&proof.url)part.append(el("p","hint","Recorded source "+proof.url));
 if(proof.notes)part.append(el("p","hint",proof.notes));
 }
-if(item.action)part.append(el("p","","Next action. "+item.action));section.append(part)}
-details.append(section);body.append(details);article.append(body);
-const actions=el("div","actions");const preferred=row.files.find(file=>file.kind==="full_text")||row.files[0];
-if(preferred)actions.append(link(full(row)?"Open PDF":"Open "+fileLabel(preferred),fileURL(preferred.paths[0]),"open"));
-const source=safeURL(row.url);if(source)actions.append(link("Publisher / source",source,preferred?"secondary":"open"));if(!full(row)&&safeURL(row.pdf_url)&&safeURL(row.pdf_url)!==source)actions.append(link("PDF source",row.pdf_url,"secondary"));
-article.append(actions);return article}
+if(item.action)part.append(el("p","","Next action. "+item.action));
+return part;
+}
 function searchDate(value){if(!value)return "";const date=new Date(value);return Number.isNaN(date.getTime())?String(value):date.toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"})}
 function searchProvider(source){const id=typeof source==="string"?source:String(source?.provider||source?.source||source?.id||source?.label||"");const provider=list(searches.providers).find(row=>row&&String(row.id)===id);return provider?.label||id.replace(/^import:/,"Imported from ")||"Database"}
 function searchSourceURL(source){if(typeof source==="string")return safeURL(source);if(!source||typeof source!=="object")return "";return safeURL(source.url||source.query_url||source.source_url||"")}
@@ -195,6 +213,119 @@ const actions=el("div","actions");if(row.local_pdf)actions.append(link(filedPdf?
 if(row.known_citer_id){actions.append(button("View registered work","soft",()=>{Object.assign(state,{query:row.known_citer_id,year:"",availability:"",evidence:"",sort:"newest"});$("search").value=state.query;for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];choose("all")}))}article.append(actions);return article;
 }
 function isImport(run){return typeof run?.summary?.imported_records==="number"}
+// History is cumulative. Completion belongs only to targets in the latest provider search.
+function discoveryModel(works,citations,history,checks,scope,provider){
+ const rows=new Map(works.filter(w=>!scope||w.id===scope)
+  .map(w=>[w.id,{work:w,checks:[],total:0,gaps:[]}]));
+ for(const check of checks){
+  if(history.providers.includes(check.provider)&&(!provider||check.provider===provider))
+   rows.get(check.work_id)?.checks.push(check);
+ }
+ let total=0,missing=0,queried=0,complete=0,targeted=0;
+ const counts=new Map(history.providers.map(id=>[id,0]));
+ for(const source of citations)for(const link of source.links){
+  const row=rows.get(link.work);
+  if(!row)continue;
+  const seen=history.seen[link.id];
+  for(const id of seen)counts.set(id,counts.get(id)+1);
+  row.total++;total++;
+  if(provider ? !seen.includes(provider) : !seen.length)row.gaps.push({source,link,seen});
+ }
+ for(const row of rows.values()){
+  row.complete=row.checks.some(c=>c.status==="complete");
+  row.identity=row.checks.some(c=>["needs_review","not_found"].includes(c.status));
+  if(row.checks.length)targeted++;
+  if(row.complete){complete++;queried+=row.gaps.length}
+  missing+=row.gaps.length;
+ }
+ const ranked=[...rows.values()].sort((a,b)=>b.gaps.length-a.gaps.length||a.work.id.localeCompare(b.work.id));
+ return {ranked,total,missing,queried,targeted,complete,counts};
+}
+function discoveryAdvice(row){
+ const steps=[];
+ if(!row.checks.length)return "Outside this search. Include the work in a future search or check its title in a repository.";
+ if(row.identity)steps.push("Check the full byline, title, year and version before assigning an identifier. Keep conference and journal versions separate.");
+ if(row.complete&&row.gaps.length)steps.push("Compare the references below with the citing papers’ database records. Try another index or a citation export.");
+ if(!row.complete&&(row.gaps.length||row.checks.some(c=>c.status==="unsupported")))
+  steps.push("Search institutional repositories by exact or translated title and surname variants.");
+ if(row.checks.some(c=>c.status==="blocked"))steps.push("Check access and wait for any rate limit to clear before retrying.");
+ if(row.checks.some(c=>["partial","error","not_attempted"].includes(c.status)))steps.push("Review the incomplete checks before retrying.");
+ return steps.join(" ");
+}
+function discoveryRow(row){
+ const item=el("details","discovery-row");
+ item.dataset.discoveryWork=row.work.id;
+ const status=row.complete?"Query completed":row.identity?"Check identity":row.checks.length?"Incomplete":"Outside search";
+ const gaps=row.total?row.gaps.length+" of "+row.total+" absent":"No registered links";
+ const summary=el("summary","",row.work.id+" · "+row.work.title);
+ summary.append(el("small","",gaps+" · "+status));item.append(summary);
+ const advice=discoveryAdvice(row);
+ if(advice)item.append(el("p","",advice));
+ for(const check of row.checks){
+  const count=check.status==="complete"&&Number.isInteger(check.count)?" · "+check.count+" results":"";
+  item.append(el("p","hint",searchProvider(check.provider)+" · "+readable(check.status)+count+(check.message?" — "+check.message:"")));
+ }
+ for(const {source,link,seen} of row.gaps){
+  const evidence=el("details","discovery-proof");
+  evidence.dataset.gapLink=link.id;
+  const heading=el("summary","",link.id+" · "+source.id+" · "+source.title);
+  heading.append(el("small","",seen.length?"Found by "+seen.map(searchProvider).join(" and ")+" · View evidence":"View evidence"));
+  evidence.append(heading);
+  evidence.ontoggle=()=>{
+   if(evidence.open&&evidence.childElementCount===1)evidence.append(evidenceBlock(link));
+  };
+  item.append(evidence);
+ }
+ return item;
+}
+function discoveryPanel(history,checks,latest){
+ const panel=el("details","discovery");panel.id="discovery";
+ const compare=id=>discoveryModel(data.works,data.citations,history,checks,state.work,id);
+ const all=compare("");
+ const heading=el("summary","","Discovery gaps");
+ heading.append(el("small","",all.total?all.missing+" of "+all.total+" registered links absent from all provider results":"No registered links to compare"));
+ const controls=el("div","discovery-controls");
+ const provider=el("select"),filter=el("select");
+ provider.id="discovery-provider";filter.id="discovery-filter";
+ provider.append(new Option("All providers",""));
+ for(const [id,n] of all.counts)provider.append(new Option(searchProvider(id)+" · "+n+" found",id));
+ const modes=[
+  ["missing","Missing links",r=>r.gaps.length],
+  ["queried","Gaps on completed works",r=>r.complete&&r.gaps.length],
+  ["identity","Check identity",r=>r.identity],
+  ["unfinished","No completed query",r=>!r.complete],
+  ["all","All tracked works",()=>true]
+ ];
+ for(const [key,name] of modes)filter.append(new Option(name,key));
+ for(const [name,control] of [["Provider history",provider],["Show works",filter]]){
+  const label=el("label","",name);label.append(control);controls.append(label);
+ }
+ const stats=el("div"),status=el("p","hint"),matches=el("div");
+ stats.id="discovery-stats";status.setAttribute("role","status");
+ function update(){
+  const view=provider.value?compare(provider.value):all;
+  stats.replaceChildren();
+  for(const [value,name] of [[(view.total-view.missing)+" / "+view.total,"Links found in history"],
+       [view.missing,"Links absent"],[view.queried,"Absent on completed works"],
+       [view.targeted?view.complete+" / "+view.targeted:"—","Targets completed · search "+latest.id]]){
+   const cell=el("div");cell.append(el("strong","",value),el("span","",name));stats.append(cell);
+  }
+  const visible=view.ranked.filter(modes[filter.selectedIndex][2]);
+  const outside=view.ranked.length-view.targeted;
+  status.textContent=visible.length+(visible.length===1?" work":" works")+" shown"+
+    (outside?" · "+outside+" outside this search":"");
+  matches.replaceChildren(...visible.map(discoveryRow));
+  if(!visible.length)matches.append(el("p","","No works match. Select all tracked works to see every check."));
+ }
+ const initial=all.missing?"missing":"all";
+ const reset=button("Reset comparison","soft",()=>{provider.value="";filter.value=initial;update()});
+ reset.id="discovery-reset";controls.append(reset);
+ provider.onchange=filter.onchange=update;
+ filter.value=initial;
+ panel.append(heading,controls,stats,el("p","hint","History counts each registered citing source and target together once. Imports are excluded. Completion means at least one selected provider finished its query, even with zero results. Candidate filters apply below."),status,matches);
+ panel.ontoggle=()=>{if(panel.open&&!stats.childElementCount)update()};
+ return panel;
+}
 function renderSearches(){
 const result=$("results");
 const runs=list(searches.runs).filter(run=>run&&typeof run==="object");
@@ -204,18 +335,50 @@ const intro=el("section","search-intro");intro.append(el("h2","","citation searc
 if(latest.started||latest.completed)intro.append(el("p","","Latest search: "+searchDate(latest.completed||latest.started)+(latest.status?" · "+readable(latest.status):"")));
 else if(!legacyImport)intro.append(el("p","","No automatic search has been recorded yet."));
 if(legacyImport)intro.append(el("p","search-notice","This older snapshot only includes import coverage. Reconcile saved results to refresh provider details."));
-const summary=searchSummary(latest.summary);if(summary)intro.append(el("p","",summary));
+const summary=searchSummary(latest.summary);if(summary&&!state.work)intro.append(el("p","",summary));
+const checks=list(searches.coverage).filter(row=>row?.work_id&&(!state.work||row.work_id===state.work)
+ &&(row.run_id===latest.id||(!data.discovery&&row.run_id==null)));
+if(data.discovery)intro.append(discoveryPanel(data.discovery,checks,latest));
+else if(latest.id&&!legacyImport&&!searches.source_warning&&!searches.load_error)
+ intro.append(el("p","hint","Discovery gaps unavailable. Reconcile saved observations with the workbook before comparing links."));
 const tools=el("div","tools");tools.append(button("Run a search","primary",()=>$("search-dialog").showModal()),button("Review results with AI","soft",()=>ai(true)));intro.append(tools);result.append(intro);
 if(searches.source_warning)result.append(el("p","search-notice",searches.source_warning));
 if(searches.load_error)result.append(el("p","search-notice","The saved search results could not be read: "+searches.load_error+". Your registered library is still available. Ask AI to check the search log."));
 if(latest.status&&!["complete","completed","success","ok"].includes(String(latest.status).toLowerCase()))result.append(el("p","search-notice","This search is "+readable(latest.status)+". Review the database messages below; an unavailable database does not mean it found no citations."));
 if(!legacyImport){
-const providers=el("div","providers");for(const provider of list(searches.providers)){if(!provider||typeof provider!=="object")continue;const card=el("div","provider");card.append(el("strong","",provider.label||provider.id||"Database"),el("span","tag",readable(provider.status||"Not checked")));const coverage=list(searches.coverage).filter(row=>row.provider===provider.id);
-const checked=coverage.filter(row=>row.status==="complete").length,blocked=coverage.filter(row=>row.status==="blocked").length;
-if(coverage.length)card.append(el("p","",checked+" outputs searched"+(blocked?" · "+blocked+" temporarily blocked":" · "+(coverage.length-checked)+" need matching or identifiers")));
-if(String(provider.message||"").includes("429"))card.append(el("p","","The public API is rate-limited. An API key can improve reliability."));
-if(provider.message){const details=el("details","details");details.append(el("summary","","Access details"),el("p","",provider.message));card.append(details)}providers.append(card)}if(providers.childNodes.length)result.append(providers);
-if(list(searches.coverage).length){const details=el("details","details");details.append(el("summary","","Search coverage by your work"));const section=el("section");for(const row of searches.coverage){if(!row||typeof row!=="object")continue;const count=row.citation_count??row.count??row.records;const text=[row.work_id||row.Work_ID||row.work||"",searchProvider(row.provider||row.source||""),readable(row.status||""),count!==undefined?String(count)+" results":""].filter(Boolean).join(" · ");section.append(el("div","coverage-line",text+(row.message?" — "+row.message:"")))}details.append(section);result.append(details)}
+const providers=el("div","providers");
+for(const provider of list(searches.providers)){
+ if(!provider||typeof provider!=="object")continue;
+ const coverage=checks.filter(row=>row.provider===provider.id);
+ const incomplete=coverage.some(row=>row.status!=="complete");
+ const status=state.work?(coverage[0]?.status||"Outside search"):(incomplete?"partial":provider.status);
+ const message=state.work?coverage[0]?.message:provider.message;
+ const card=el("div","provider");
+ card.append(el("strong","",provider.label||provider.id||"Database"),el("span","tag",readable(status||"Not checked")));
+ const checked=coverage.filter(row=>row.status==="complete").length;
+ const blocked=coverage.filter(row=>row.status==="blocked").length;
+ const other=coverage.length-checked-blocked;
+ if(coverage.length)card.append(el("p","",[checked+" completed",blocked&&blocked+" temporarily blocked",
+  other&&other+" other incomplete"].filter(Boolean).join(" · ")));
+ if(String(message||"").includes("429"))card.append(el("p","","The public API is rate-limited. An API key can improve reliability."));
+ if(message){
+  const details=el("details","details");
+  details.append(el("summary","","Access details"),el("p","",message));card.append(details);
+ }
+ providers.append(card);
+}
+if(providers.childNodes.length)result.append(providers);
+if(checks.length){
+ const details=el("details","details"),section=el("section");
+ details.append(el("summary","","Search coverage by your work"));
+ for(const row of checks){
+  const count=row.citation_count??row.count??row.records;
+  const text=[row.work_id,searchProvider(row.provider||row.source||""),readable(row.status||""),
+   row.status==="complete"&&count!==undefined?String(count)+" results":""].filter(Boolean).join(" · ");
+  section.append(el("div","coverage-line",text+(row.message?" — "+row.message:"")));
+ }
+ details.append(section);result.append(details);
+}
 }
 const controls=el("div","search-controls");
 for(const [key,label] of [["new","New links to review"],["all","All search results"]]){
